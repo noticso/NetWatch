@@ -1,7 +1,6 @@
 import socket
 import struct
 import time
-from unittest.mock import Mock
 def calcola_checksum(dati):
     if len(dati) % 2 != 0:
         dati += b'\x00'
@@ -13,7 +12,6 @@ def calcola_checksum(dati):
         riporto = somma // 65536
         somma = parte_bassa + riporto
     return 65535 - somma
-
 
 def misura_rtt(server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1.0) -> float | None:
     identifier = 258
@@ -78,6 +76,7 @@ def misura_rtt(server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1.
             #7. Abbiamo la risposta: misuriamo e terminiamo l'attesa
             rtt_ms = (istante_ricezione - istante_invio) * 1000
             return rtt_ms
+       
 def misura_statistiche(server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1.0, tentativi: int=4) -> dict[str, int|float | None]:
     if tentativi <= 0:
          raise ValueError("Il numero di tentativi deve essere maggiore di zero.")
@@ -103,3 +102,13 @@ def misura_statistiche(server_ip: str, payload: bytes = b"NetWatch", timeout: fl
         "rtt_medio": rtt_medio
     }
 
+def check_tcp_port(host: str, port: int, timeout: float = 2.0) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(timeout)
+
+        try:
+            connection_result = sock.connect_ex((host, port))
+        
+        except OSError:
+            return False
+    return connection_result == 0

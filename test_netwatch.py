@@ -1,5 +1,5 @@
 from unittest.mock import patch
-from main import misura_statistiche
+from main import misura_statistiche, check_tcp_port
 
 with patch('main.misura_rtt') as mock_misura_rtt:
     mock_misura_rtt.side_effect = [10, None, 20.0, 30.0]
@@ -45,4 +45,26 @@ except ValueError:
     print("Test 04 Invalid Number of Attempts - PASSED")
 else:
     raise AssertionError("Il numero di tentativi deve essere un numero positivo")
-        
+
+with patch('main.socket.socket') as mock_socket:
+    mock_socket_instance = mock_socket.return_value.__enter__.return_value
+    mock_socket_instance.connect_ex.return_value = 0
+    risultato = check_tcp_port("127.0.0.1", 8080)
+    assert risultato == True, "Il check della porta TCP dovrebbe restituire True"
+    print("Test 05 TCP Port Check - PASSED")
+
+with patch('main.socket.socket') as mock_socket:
+    mock_socket_instance = mock_socket.return_value.__enter__.return_value
+    mock_socket_instance.connect_ex.return_value = 10061
+    risultato = check_tcp_port("127.0.0.1", 8080)
+    assert risultato == False, "Il check della porta TCP dovrebbe restituire False"
+    print("Test 06 TCP Connection Refused - PASSED")
+
+
+
+with patch('main.socket.socket') as mock_socket:
+    mock_socket_instance = mock_socket.return_value.__enter__.return_value
+    mock_socket_instance.connect_ex.side_effect = OSError("Errore di connessione")
+    risultato = check_tcp_port("127.0.0.1", 8080)
+assert risultato is False, "Il check della porta TCP dovrebbe restituire False"
+print("Test 07 TCP Connection Error - PASSED")

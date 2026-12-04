@@ -139,7 +139,6 @@ def monitor_continuous(hostname: str, interval: float = 5.0, cycles: int = 3 ) -
               time.sleep(interval)
      return risultati
 
-
 def get_subnet_hosts(subnet: str) -> list[str]:
     try:
         rete = ipaddress.ip_network(subnet, strict=False)
@@ -150,3 +149,12 @@ def get_subnet_hosts(subnet: str) -> list[str]:
         return [str(indirizzo) for indirizzo in rete.hosts()]
     except ValueError:
         return []
+
+def discover_hosts(subnet: str, timeout: float = 1.0) -> list[dict]:
+    hosts = get_subnet_hosts(subnet)
+    risultati = []
+    for host in hosts:
+        rtt = misura_rtt(host, timeout=timeout)
+        if rtt is not None:
+            risultati.append({"ip": host, "rtt": rtt})
+    return risultati 

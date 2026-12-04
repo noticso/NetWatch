@@ -1,6 +1,6 @@
 import socket
-from unittest.mock import patch
-from main import misura_statistiche, check_tcp_port, resolve_hostname, monitor_host, monitor_continuous, get_subnet_hosts
+from unittest.mock import patch, call
+from main import misura_statistiche, check_tcp_port, resolve_hostname, monitor_host, monitor_continuous, get_subnet_hosts, discover_hosts, misura_rtt
 with patch('main.misura_rtt') as mock_misura_rtt:
     mock_misura_rtt.side_effect = [10, None, 20.0, 30.0]
     risultati = misura_statistiche("8.8.8.8", b"NetWatch", tentativi = 4)
@@ -37,8 +37,6 @@ with patch('main.misura_rtt') as mock_misura_rtt:
     assert risultati["rtt_medio"] == 20.0, "Il tempo medio di round trip dovrebbe essere 20.0"
     print("Test 03 No Packet Loss - PASSED")
 
-
-
 try: 
     risultati = misura_statistiche("8.8.8.8", payload=b"NetWatch", tentativi = 0)
 except ValueError:
@@ -60,8 +58,6 @@ with patch('main.socket.socket') as mock_socket:
     assert risultato == False, "Il check della porta TCP dovrebbe restituire False"
     print("Test 06 TCP Connection Refused - PASSED")
 
-
-
 with patch('main.socket.socket') as mock_socket:
     mock_socket_instance = mock_socket.return_value.__enter__.return_value
     mock_socket_instance.connect_ex.side_effect = OSError("Errore di connessione")
@@ -69,16 +65,12 @@ with patch('main.socket.socket') as mock_socket:
 assert risultato is False, "Il check della porta TCP dovrebbe restituire False"
 print("Test 07 TCP Connection Error - PASSED")
 
-
-
-
 with patch('main.socket.getaddrinfo') as mock_getaddrinfo:
     mock_getaddrinfo.return_value = [
         (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('142.250.180.142', 0))]
     indirizzi = resolve_hostname("google.com")
     assert indirizzi == ['142.250.180.142'], "La risoluzione dell'hostname dovrebbe restituire l'indirizzo corretto"
     print("Test 08 Hostname Resolution - PASSED")
-
 
 with patch('main.socket.getaddrinfo') as mock_getaddrinfo:
     mock_getaddrinfo.return_value = [
@@ -125,8 +117,6 @@ with patch('main.resolve_hostname') as mock_resolve_hostname, \
     mock_misura_statistiche.assert_not_called()
     print("Test 12 Invalid Hostname Monitoring - PASSED")
 
-
-
 with patch('main.monitor_host') as mock_monitor_host, \
      patch('main.time.sleep') as mock_sleep:
     res = [
@@ -160,8 +150,6 @@ with patch('main.monitor_host') as mock_monitor_host, \
     mock_sleep.assert_not_called()
     print("Test 15 Continuous Monitoring Zero Cycles - PASSED")
 
-
-
 # Tests 16-20 — Subnet Host Generation
 
 risultati_attesi = [
@@ -185,7 +173,6 @@ for numero, nome, subnet, attesi in test_cases:
 
     print(f"Test {numero} {nome} - PASSED")
 
-
 # Test 21 — Subnet Size Boundary
 
 risultati = get_subnet_hosts("192.168.0.0/20")
@@ -195,3 +182,53 @@ assert risultati[0] == "192.168.0.1", "Primo indirizzo non corretto"
 assert risultati[-1] == "192.168.15.254", "Ultimo indirizzo non corretto"
 
 print("Test 21 Subnet Size Boundary - PASSED")
+
+with patch('main.misura_rtt') as mock_misura_rtt, \
+        patch('main.get_subnet_hosts') as mock_get_subnet_hosts:
+    mock_get_subnet_hosts.return_value=["192.168.1.1", "192.168.1.2", "192.168.1.3"]
+    mock_misura_rtt.side_effect=[2.45, None, 4.12]
+    risultati_attesi = [
+        {"ip": "192.168.1.1", "rtt": 2.45},
+        {"ip": "192.168.1.3", "rtt": 4.12}
+    ]
+    risultati = discover_hosts("192.168.1.0/29")
+    assert risultati == risultati_attesi, "I risultati della scoperta degli host non corrispondono ai risultati attesi"
+    mock_get_subnet_hosts.assert_called_once_with("192.168.1.0/29")
+    assert mock_misura_rtt.call_count == 3, "La funzione misura_rtt dovrebbe essere chiamata tre volte"
+    print("Test 22 Discover Hosts - PASSED")
+
+with patch('main.get_subnet_hosts') as mock_get_subnet_hosts, \
+        patch('main.misura_rtt') as mock_misura_rtt:
+    mock_get_subnet_hosts.return_value = ["192.168.1.1", "192.168.1.2", "192.168.1.3"]
+    mock_misura_rtt.return_value = None
+    risultati = discover_hosts("192.168.1.0/29")
+    assert risultati == [], "I risultati della scoperta degli host dovrebbero essere una lista vuota quando tutti gli host non rispondono"
+    mock_get_subnet_hosts.assert_called_once_with("192.168.1.0/29")
+    assert mock_misura_rtt.call_count == 3, "La funzione misura_rtt dovrebbe essere chiamata tre volte"
+    print("Test 23 Discover Hosts No Responses - PASSED")
+
+with patch('main.get_subnet_hosts') as mock_get_subnet_hosts, \
+        patch('main.misura_rtt') as mock_misura_rtt:
+    mock_get_subnet_hosts.return_value = []
+    risultati = discover_hosts("192.168.1.0/35")
+    assert risultati == [], "I risultati della scoperta degli host dovrebbero essere una lista vuota quando la sottorete è invalida"
+    mock_get_subnet_hosts.assert_called_once_with("192.168.1.0/35")
+    mock_misura_rtt.assert_not_called()
+    print("Test 24 Discover Hosts Invalid Subnet - PASSED")
+
+with patch('main.get_subnet_hosts') as mock_get_subnet_hosts, \
+        patch('main.misura_rtt') as mock_misura_rtt:
+    mock_get_subnet_hosts.return_value = ["192.168.1.1", "192.168.1.2"]
+    mock_misura_rtt.side_effect = [2.45, 4.12]
+    risultati_attesi = [
+        {"ip": "192.168.1.1", "rtt": 2.45},
+        {"ip": "192.168.1.2", "rtt": 4.12}
+    ]
+    risultati = discover_hosts("192.168.1.0/29", timeout=0.5)
+    assert risultati == risultati_attesi, "I risultati della scoperta degli host non corrispondono ai risultati attesi con timeout specificato"
+    mock_get_subnet_hosts.assert_called_once_with("192.168.1.0/29")
+    assert mock_misura_rtt.call_args_list == [
+        call("192.168.1.1", timeout=0.5),
+        call("192.168.1.2", timeout=0.5)
+    ], "La funzione misura_rtt dovrebbe essere chiamata con il timeout specificato"
+    print("Test 25 Discover Hosts with Timeout - PASSED")

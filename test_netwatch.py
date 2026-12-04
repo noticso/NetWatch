@@ -1,6 +1,6 @@
 import socket
 from unittest.mock import patch
-from main import misura_statistiche, check_tcp_port, resolve_hostname
+from main import misura_statistiche, check_tcp_port, resolve_hostname, monitor_host, monitor_continuous
 
 with patch('main.misura_rtt') as mock_misura_rtt:
     mock_misura_rtt.side_effect = [10, None, 20.0, 30.0]
@@ -116,3 +116,47 @@ with patch('main.resolve_hostname') as mock_resolve_hostname, \
     mock_resolve_hostname.assert_called_once_with('google.com')
     mock_misura_statistiche.assert_called_once_with('8.8.8.8')
     print("Test 11 Successful Host Monitoring - PASSED")
+
+with patch('main.resolve_hostname') as mock_resolve_hostname, \
+     patch('main.misura_statistiche') as mock_misura_statistiche:
+    mock_resolve_hostname.return_value = []
+    risultati = monitor_host("test.invalid")
+    assert risultati is None, "Il monitoraggio dell'host dovrebbe restituire None per un hostname non valido"
+    mock_resolve_hostname.assert_called_once_with('test.invalid')
+    mock_misura_statistiche.assert_not_called()
+    print("Test 12 Invalid Hostname Monitoring - PASSED")
+
+
+
+with patch('main.monitor_host') as mock_monitor_host, \
+     patch('main.time.sleep') as mock_sleep:
+    res = [
+        {"pacchetti_inviati": 4, "pacchetti_ricevuti": 4, "pacchetti_persi": 0, "packet_loss": 0.0, "rtt_min": 10.5, "rtt_max": 15.2, "rtt_medio": 12.8},
+        {"pacchetti_inviati": 4, "pacchetti_ricevuti": 3, "pacchetti_persi": 1, "packet_loss": 25.0, "rtt_min": 11.0, "rtt_max": 16.5, "rtt_medio": 13.5},
+        None
+    ]
+    mock_monitor_host.side_effect = res
+    risultati = monitor_continuous("google.com", interval=2.0, cycles=3)
+    assert len(risultati) == 3, "Il monitoraggio continuo dovrebbe restituire tre risultati"
+    assert risultati == res, "I risultati del monitoraggio continuo dovrebbero corrispondere ai risultati simulati"
+    assert mock_monitor_host.call_count == 3, "Il monitoraggio continuo dovrebbe chiamare monitor_host tre volte"
+    assert mock_sleep.call_count == 2, "Il monitoraggio continuo dovrebbe chiamare time.sleep due volte"
+    print("Test 13 Continuous Monitoring - PASSED")
+
+with patch('main.monitor_host') as mock_monitor_host, \
+     patch('main.time.sleep') as mock_sleep:
+    mock_monitor_host.return_value = {"pacchetti_inviati": 4, "pacchetti_ricevuti": 4, "pacchetti_persi": 0, "packet_loss": 0.0, "rtt_min": 10.5, "rtt_max": 15.2, "rtt_medio": 12.8}
+    risultati = monitor_continuous("google.com", interval=1.0, cycles=1)
+    assert len(risultati) == 1, "Il monitoraggio continuo dovrebbe restituire un solo risultato"
+    assert risultati == [mock_monitor_host.return_value], "Il risultato del monitoraggio continuo dovrebbe corrispondere al risultato simulato"
+    mock_monitor_host.assert_called_once_with("google.com")
+    assert mock_sleep.call_count == 0, "Il monitoraggio continuo non dovrebbe chiamare time.sleep quando cycles è 1"
+    print("Test 14 Continuous Monitoring Single Cycle - PASSED")
+
+with patch('main.monitor_host') as mock_monitor_host, \
+     patch('main.time.sleep') as mock_sleep:
+    risultati = monitor_continuous("google.com", interval=1.0, cycles=0)
+    assert len(risultati) == 0, "Il monitoraggio continuo dovrebbe restituire una lista vuota quando cycles è 0"
+    mock_monitor_host.assert_not_called()
+    mock_sleep.assert_not_called()
+    print("Test 15 Continuous Monitoring Zero Cycles - PASSED")

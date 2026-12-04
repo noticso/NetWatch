@@ -120,3 +120,20 @@ def resolve_hostname(hostname: str) -> list[str]:
         return list(indirizzi)
     except socket.gaierror as e:
          return []
+
+def monitor_host(hostname: str) -> dict | None:
+    indirizzi = resolve_hostname(hostname)
+    if not indirizzi:
+        return None
+    ip = indirizzi[0]
+    risultati = misura_statistiche(ip)
+    return risultati
+
+def monitor_continuous(hostname: str, interval: float = 5.0, cycles: int = 3 ) -> list[dict | None]:
+     risultati = []
+     for i in range(cycles):
+         risultato = monitor_host(hostname)
+         risultati.append(risultato)
+         if i < cycles - 1:
+              time.sleep(interval)
+     return risultati

@@ -1,6 +1,7 @@
 import socket
 import struct
 import time
+import ipaddress
 def calcola_checksum(dati):
     if len(dati) % 2 != 0:
         dati += b'\x00'
@@ -137,3 +138,15 @@ def monitor_continuous(hostname: str, interval: float = 5.0, cycles: int = 3 ) -
          if i < cycles - 1:
               time.sleep(interval)
      return risultati
+
+
+def get_subnet_hosts(subnet: str) -> list[str]:
+    try:
+        rete = ipaddress.ip_network(subnet, strict=False)
+        if(rete.version != 4):
+            raise ValueError("La sottorete deve essere IPv4")
+        if(rete.num_addresses > 4096):
+            raise ValueError("La sottorete è troppo grande, massimo 4096 indirizzi")
+        return [str(indirizzo) for indirizzo in rete.hosts()]
+    except ValueError:
+        return []

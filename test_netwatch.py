@@ -1,7 +1,6 @@
 import socket
 from unittest.mock import patch
-from main import misura_statistiche, check_tcp_port, resolve_hostname, monitor_host, monitor_continuous
-
+from main import misura_statistiche, check_tcp_port, resolve_hostname, monitor_host, monitor_continuous, get_subnet_hosts
 with patch('main.misura_rtt') as mock_misura_rtt:
     mock_misura_rtt.side_effect = [10, None, 20.0, 30.0]
     risultati = misura_statistiche("8.8.8.8", b"NetWatch", tentativi = 4)
@@ -160,3 +159,39 @@ with patch('main.monitor_host') as mock_monitor_host, \
     mock_monitor_host.assert_not_called()
     mock_sleep.assert_not_called()
     print("Test 15 Continuous Monitoring Zero Cycles - PASSED")
+
+
+
+# Tests 16-20 — Subnet Host Generation
+
+risultati_attesi = [
+    f"192.168.1.{i}" for i in range(1, 7)
+]
+
+test_cases = [
+    (16, "Valid IPv4 Subnet", "192.168.1.0/29", risultati_attesi),
+    (17, "Subnet Normalization", "192.168.1.5/29", risultati_attesi),
+    (18, "Invalid Subnet", "192.168.1.0/35", []),
+    (19, "IPv6 Rejection", "2001:db8::/126", []),
+    (20, "Oversized Subnet", "192.168.0.0/19", [])
+]
+
+for numero, nome, subnet, attesi in test_cases:
+    risultati = get_subnet_hosts(subnet)
+
+    assert risultati == attesi, (
+        f"Test {numero} {nome}: risultati non corrispondenti"
+    )
+
+    print(f"Test {numero} {nome} - PASSED")
+
+
+# Test 21 — Subnet Size Boundary
+
+risultati = get_subnet_hosts("192.168.0.0/20")
+
+assert len(risultati) == 4094, "Numero di host non corretto"
+assert risultati[0] == "192.168.0.1", "Primo indirizzo non corretto"
+assert risultati[-1] == "192.168.15.254", "Ultimo indirizzo non corretto"
+
+print("Test 21 Subnet Size Boundary - PASSED")

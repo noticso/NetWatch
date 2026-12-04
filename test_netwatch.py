@@ -1,6 +1,7 @@
 import socket
 from unittest.mock import patch, call
 from main import misura_statistiche, check_tcp_port, resolve_hostname, monitor_host, monitor_continuous, get_subnet_hosts, discover_hosts, misura_rtt
+import errno
 with patch('main.misura_rtt') as mock_misura_rtt:
     mock_misura_rtt.side_effect = [10, None, 20.0, 30.0]
     risultati = misura_statistiche("8.8.8.8", b"NetWatch", tentativi = 4)
@@ -48,22 +49,25 @@ with patch('main.socket.socket') as mock_socket:
     mock_socket_instance = mock_socket.return_value.__enter__.return_value
     mock_socket_instance.connect_ex.return_value = 0
     risultato = check_tcp_port("127.0.0.1", 8080)
-    assert risultato == True, "Il check della porta TCP dovrebbe restituire True"
+    assert risultato == "open", "Il check della porta TCP dovrebbe restituire open"
+    mock_socket_instance.connect_ex.assert_called_once_with(("127.0.0.1", 8080))
     print("Test 05 TCP Port Check - PASSED")
 
 with patch('main.socket.socket') as mock_socket:
     mock_socket_instance = mock_socket.return_value.__enter__.return_value
-    mock_socket_instance.connect_ex.return_value = 10061
+    mock_socket_instance.connect_ex.return_value = errno.ECONNREFUSED
     risultato = check_tcp_port("127.0.0.1", 8080)
-    assert risultato == False, "Il check della porta TCP dovrebbe restituire False"
+    assert risultato == "closed", "Il check della porta TCP dovrebbe restituire closed"
+    mock_socket_instance.connect_ex.assert_called_once_with(("127.0.0.1", 8080))
     print("Test 06 TCP Connection Refused - PASSED")
 
 with patch('main.socket.socket') as mock_socket:
     mock_socket_instance = mock_socket.return_value.__enter__.return_value
     mock_socket_instance.connect_ex.side_effect = OSError("Errore di connessione")
     risultato = check_tcp_port("127.0.0.1", 8080)
-assert risultato is False, "Il check della porta TCP dovrebbe restituire False"
-print("Test 07 TCP Connection Error - PASSED")
+    assert risultato == "unknown", "Il check della porta TCP dovrebbe restituire unknown"
+    mock_socket_instance.connect_ex.assert_called_once_with(("127.0.0.1", 8080))
+    print("Test 07 TCP Connection Error - PASSED")
 
 with patch('main.socket.getaddrinfo') as mock_getaddrinfo:
     mock_getaddrinfo.return_value = [
@@ -232,3 +236,28 @@ with patch('main.get_subnet_hosts') as mock_get_subnet_hosts, \
         call("192.168.1.2", timeout=0.5)
     ], "La funzione misura_rtt dovrebbe essere chiamata con il timeout specificato"
     print("Test 25 Discover Hosts with Timeout - PASSED")
+
+with patch('main.socket.socket') as mock_socket:
+    mock_socket_instance = mock_socket.return_value.__enter__.return_value
+    mock_socket_instance.connect_ex.return_value = errno.ETIMEDOUT
+    risultato = check_tcp_port("127.0.0.1", 8080)
+    assert risultato == "timeout", "Il check della porta TCP dovrebbe restituire timeout"
+    mock_socket_instance.connect_ex.assert_called_once_with(("127.0.0.1", 8080))
+    print("Test 26 TCP Connection Timeout - PASSED")
+
+
+with patch('main.socket.socket') as mock_socket:
+    mock_socket_instance = mock_socket.return_value.__enter__.return_value
+    mock_socket_instance.connect_ex.side_effect = TimeoutError("Errore di connessione")
+    risultato = check_tcp_port("127.0.0.1", 8080)
+    assert risultato == "timeout", "Il check della porta TCP dovrebbe restituire timeout"
+    mock_socket_instance.connect_ex.assert_called_once_with(("127.0.0.1", 8080))
+    print("Test 27 TCP Timeout Exception - PASSED")
+
+with patch('main.socket.socket') as mock_socket:
+    mock_socket_instance = mock_socket.return_value.__enter__.return_value
+    mock_socket_instance.connect_ex.return_value = errno.EHOSTUNREACH
+    risultato = check_tcp_port("127.0.0.1", 8080)
+    assert risultato == "unknown", "Il check della porta TCP dovrebbe restituire unknown"
+    mock_socket_instance.connect_ex.assert_called_once_with(("127.0.0.1", 8080))
+    print("Test 28 TCP Host Unreachable - PASSED")

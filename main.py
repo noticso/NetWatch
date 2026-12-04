@@ -2,6 +2,7 @@ import socket
 import struct
 import time
 import ipaddress
+import errno
 def calcola_checksum(dati):
     if len(dati) % 2 != 0:
         dati += b'\x00'
@@ -103,14 +104,25 @@ def misura_statistiche(server_ip: str, payload: bytes = b"NetWatch", timeout: fl
         "rtt_medio": rtt_medio
     }
 
-def check_tcp_port(host: str, port: int, timeout: float = 2.0) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.settimeout(timeout)
-        try:
+def check_tcp_port(host: str, port: int, timeout: float = 2.0) -> str:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(timeout)
+        
             connection_result = sock.connect_ex((host, port))
-        except OSError:
-            return False
-    return connection_result == 0
+            match connection_result:
+                 case 0:
+                      return "open"
+                 case errno.ECONNREFUSED:
+                      return "closed"
+                 case errno.ETIMEDOUT:
+                      return "timeout"
+                 case _:
+                      return "unknown"
+    except TimeoutError:
+        return "timeout"
+    except (OSError, ValueError, OverflowError):
+        return "unknown"
 
 def resolve_hostname(hostname: str) -> list[str]:
     try:

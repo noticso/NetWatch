@@ -1,5 +1,6 @@
+import socket
 from unittest.mock import patch
-from main import misura_statistiche, check_tcp_port
+from main import misura_statistiche, check_tcp_port, resolve_hostname
 
 with patch('main.misura_rtt') as mock_misura_rtt:
     mock_misura_rtt.side_effect = [10, None, 20.0, 30.0]
@@ -68,3 +69,31 @@ with patch('main.socket.socket') as mock_socket:
     risultato = check_tcp_port("127.0.0.1", 8080)
 assert risultato is False, "Il check della porta TCP dovrebbe restituire False"
 print("Test 07 TCP Connection Error - PASSED")
+
+
+
+
+with patch('main.socket.getaddrinfo') as mock_getaddrinfo:
+    mock_getaddrinfo.return_value = [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('142.250.180.142', 0))]
+    indirizzi = resolve_hostname("google.com")
+    assert indirizzi == ['142.250.180.142'], "La risoluzione dell'hostname dovrebbe restituire l'indirizzo corretto"
+    print("Test 08 Hostname Resolution - PASSED")
+
+
+with patch('main.socket.getaddrinfo') as mock_getaddrinfo:
+    mock_getaddrinfo.return_value = [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('142.250.180.142',0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('142.250.180.142',0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('142.250.180.110',0))
+    ]
+    resolved_addresses = resolve_hostname("google.com")
+    assert set(resolved_addresses) == {'142.250.180.142', '142.250.180.110'}, "La risoluzione dell'hostname dovrebbe restituire gli indirizzi corretti"
+    assert len(resolved_addresses) == 2, "La risoluzione dell'hostname dovrebbe restituire solo indirizzi unici"
+    print("Test 09 Duplicate IP Addresses - PASSED")
+
+with patch('main.socket.getaddrinfo') as mock_getaddrinfo:
+    mock_getaddrinfo.side_effect = socket.gaierror("Errore di risoluzione")
+    indirizzi = resolve_hostname("invalid.hostname")
+    assert indirizzi == [], "La risoluzione dell'hostname dovrebbe restituire una lista vuota per un hostname non valido"
+    print("Test 10 Invalid Hostname Resolution - PASSED")    

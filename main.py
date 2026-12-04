@@ -8,7 +8,7 @@ def calcola_checksum(dati):
     for i in range(0, len(dati), 2):
         somma += dati[i] * 256 + dati[i+1]
     while somma > 65535:
-        parte_bassa = somma % 65536
+        parte_bassa = somma % 65536 
         riporto = somma // 65536
         somma = parte_bassa + riporto
     return 65535 - somma
@@ -17,7 +17,7 @@ def misura_rtt(server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1.
     identifier = 258
     sequence_number = 1
     header = struct.pack(
-        "!BBHHH", 
+        "!BBHHH",  
         8, # type: ECHO_REQUEST 
         0, # CODE
         0, # checksum provvisorio
@@ -105,10 +105,18 @@ def misura_statistiche(server_ip: str, payload: bytes = b"NetWatch", timeout: fl
 def check_tcp_port(host: str, port: int, timeout: float = 2.0) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.settimeout(timeout)
-
         try:
             connection_result = sock.connect_ex((host, port))
-        
         except OSError:
             return False
     return connection_result == 0
+
+def resolve_hostname(hostname: str) -> list[str]:
+    try:
+        risultati = socket.getaddrinfo(hostname, None, family=socket.AF_INET, type=socket.SOCK_STREAM)
+        indirizzi = set()
+        for risultato in risultati:
+            indirizzi.add(risultato[4][0])
+        return list(indirizzi)
+    except socket.gaierror as e:
+         return []

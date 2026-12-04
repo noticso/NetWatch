@@ -97,3 +97,22 @@ with patch('main.socket.getaddrinfo') as mock_getaddrinfo:
     indirizzi = resolve_hostname("invalid.hostname")
     assert indirizzi == [], "La risoluzione dell'hostname dovrebbe restituire una lista vuota per un hostname non valido"
     print("Test 10 Invalid Hostname Resolution - PASSED")    
+
+with patch('main.resolve_hostname') as mock_resolve_hostname, \
+     patch('main.misura_statistiche') as mock_misura_statistiche:
+    mock_resolve_hostname.return_value = ['8.8.8.8']
+    mock_misura_statistiche.return_value = {
+        "pacchetti_inviati": 4,
+        "pacchetti_ricevuti": 4,
+        "pacchetti_persi": 0,
+        "packet_loss": 0.0,
+        "rtt_min": 10.5,
+        "rtt_max": 15.2,
+        "rtt_medio": 12.8
+    }
+    risultati = monitor_host("google.com")
+    assert risultati is not None, "Il monitoraggio dell'host dovrebbe restituire i risultati"
+    assert risultati == mock_misura_statistiche.return_value, "I risultati del monitoraggio dell'host dovrebbero corrispondere ai risultati simulati"
+    mock_resolve_hostname.assert_called_once_with('google.com')
+    mock_misura_statistiche.assert_called_once_with('8.8.8.8')
+    print("Test 11 Successful Host Monitoring - PASSED")

@@ -170,3 +170,10 @@ def discover_hosts(subnet: str, timeout: float = 1.0) -> list[dict]:
         if rtt is not None:
             risultati.append({"ip": host, "rtt": rtt})
     return risultati 
+
+def scan_ports(host:str, ports: list[int], timeout: float = 2.0) -> list[dict]:
+    risultati = []
+    for port in ports:
+        status = check_tcp_port(host, port, timeout)
+        risultati.append({"port": port, "status": status})
+    return risultati

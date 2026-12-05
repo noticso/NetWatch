@@ -1,6 +1,6 @@
 import socket
 from unittest.mock import patch, call
-from main import misura_statistiche, check_tcp_port, resolve_hostname, monitor_host, monitor_continuous, get_subnet_hosts, discover_hosts, misura_rtt
+from main import misura_statistiche, check_tcp_port, resolve_hostname, monitor_host, monitor_continuous, get_subnet_hosts, discover_hosts, misura_rtt, scan_ports
 import errno
 with patch('main.misura_rtt') as mock_misura_rtt:
     mock_misura_rtt.side_effect = [10, None, 20.0, 30.0]
@@ -261,3 +261,44 @@ with patch('main.socket.socket') as mock_socket:
     assert risultato == "unknown", "Il check della porta TCP dovrebbe restituire unknown"
     mock_socket_instance.connect_ex.assert_called_once_with(("127.0.0.1", 8080))
     print("Test 28 TCP Host Unreachable - PASSED")
+
+with patch('main.check_tcp_port') as mock_check_tcp_port:
+    host_simulato = "127.0.0.1"
+    ports = [22, 80, 443, 8080]
+    mock_check_tcp_port.side_effect = ["open", "closed", "timeout", "unknown"]
+    risultati_attesi = [
+        {"port": 22, "status": "open"},
+        {"port": 80, "status": "closed"},
+        {"port": 443, "status": "timeout"},
+        {"port": 8080, "status": "unknown"}
+    ]
+    risultato = scan_ports(host_simulato, ports)
+    assert risultato == risultati_attesi, "Il check deve produrre i risultati attesi"
+    assert mock_check_tcp_port.call_count == 4, "La funzione deve essere chiamata 4 volte"
+    print("Test 29 TCP Multiple Port Scan - PASSED")
+
+
+with patch('main.check_tcp_port') as mock_check_tcp_port:
+    host_simulato = "127.0.0.1"
+    ports = []
+    risultati_attesi = []
+    risultato = scan_ports(host_simulato, ports)
+    assert risultato == risultati_attesi, "Il check deve produrre 0 risultati"
+    mock_check_tcp_port.assert_not_called()
+    print("Test 30 Empty Port List - PASSED")
+
+with patch('main.check_tcp_port') as mock_check_tcp_port:
+    host_simulato = "127.0.0.1"
+    ports = [22, 443]
+    mock_check_tcp_port.side_effect = ["open", "closed"]
+    risultati_attesi = [
+    {"port": 22, "status": "open"},
+    {"port": 443, "status": "closed"}
+]
+    risultato = scan_ports(host_simulato, ports, timeout=0.5)
+    assert risultato == risultati_attesi, "Il check deve produrre i risultati attesi"
+    assert mock_check_tcp_port.call_args_list == [
+        call("127.0.0.1", 22, 0.5),
+        call("127.0.0.1", 443, 0.5)
+    ]
+    print("Test 31 TCP Custom Timeout - PASSED")

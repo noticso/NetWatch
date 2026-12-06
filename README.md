@@ -95,6 +95,106 @@ improvements through multithreading.
 | unittest.mock | Automated testing and mocking |
 | Git & GitHub | Version control |
 
+## Software Architecture
+
+NetWatch adopts a modular Python architecture based on
+Separation of Concerns (SoC) and the Single Responsibility
+Principle (SRP).
+
+Each module is responsible for a specific networking
+functionality, improving maintainability, testability
+and extensibility.
+
+### Project Structure
+
+```text
+NetWatch/
+├── netwatch/
+│   ├── __init__.py
+│   ├── icmp.py
+│   ├── tcp.py
+│   ├── dns.py
+│   ├── monitoring.py
+│   ├── discovery.py
+│   └── services.py
+├── main.py
+├── test_netwatch.py
+├── benchmark_lab.py
+├── README.md
+└── .gitignore
+```
+
+### Module Responsibilities
+
+| Module | Responsibility |
+|:---|:---|
+| `icmp.py` | ICMP packets, checksums, RTT and packet loss statistics |
+| `tcp.py` | TCP connections and port state detection |
+| `dns.py` | Hostname resolution |
+| `monitoring.py` | Host and continuous monitoring |
+| `discovery.py` | Subnet generation, host discovery and concurrent scanning |
+| `services.py` | Port mapping, banner grabbing and service identification |
+| `main.py` | Centralized access to NetWatch functionalities |
+
+### Module Dependencies
+
+```mermaid
+flowchart TD
+
+    A["main.py"]
+
+    subgraph NW["NETWATCH PACKAGE"]
+        B["monitoring.py"]
+        C["discovery.py"]
+        D["icmp.py"]
+        E["dns.py"]
+        F["tcp.py"]
+        G["services.py"]
+
+        B --> D
+        B --> E
+
+        C --> D
+        C --> F
+        C --> G
+    end
+
+    A --> B
+    A --> C
+    A --> D
+    A --> E
+    A --> F
+    A --> G
+
+    classDef entry fill:#FEF3C7,stroke:#D97706,color:#92400E
+    classDef orchestration fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95
+    classDef core fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
+
+    class A entry
+    class B,C orchestration
+    class D,E,F,G core
+
+    style NW fill:transparent,stroke:#94A3B8
+```
+
+### Architectural Principles
+
+- **Separation of Concerns** — Networking responsibilities
+  are distributed across dedicated modules.
+- **Single Responsibility Principle** — Each module focuses
+  on a specific responsibility.
+- **High Cohesion** — Related functionalities are grouped
+  together.
+- **Low Coupling** — Unnecessary dependencies between
+  modules are minimized.
+- **Relative Imports** — Internal package dependencies
+  are managed through relative imports.
+- **Testability** — Individual modules can be tested
+  independently.
+- **Extensibility** — New functionalities can be integrated
+  without restructuring the entire application.
+- **Acyclic Dependencies** — Circular imports are avoided.
+
 ## How It Works
 
 NetWatch provides reusable functions for network monitoring,
@@ -371,7 +471,7 @@ English. The ICMP helpers are `calculate_checksum(data)`,
 Callers should use these names and the English statistics keys below.
 
 ```python
-from main import measure_statistics
+from netwatch.icmp import measure_statistics
 
 statistics = measure_statistics("192.168.1.1", attempts=4)
 print(statistics)
@@ -387,7 +487,7 @@ When every request times out, all three RTT statistics are `None`.
 The `attempts` parameter must be greater than zero.
 
 ```python
-from main import discover_hosts, scan_host
+from netwatch.discovery import discover_hosts, scan_host
 
 hosts = discover_hosts(
     "192.168.1.0/24",
@@ -463,7 +563,23 @@ Optimization of network scanning through multithreading.
 - Deterministic result ordering
 - Concurrent testing
 - Performance benchmarking
+### Phase 05 — Software Architecture
 
+Refactoring of the original monolithic implementation
+into a modular and reusable Python package.
+
+**Main concepts explored:**
+
+- Modular programming
+- Separation of Concerns
+- Single Responsibility Principle
+- Coupling and cohesion
+- Python modules and packages
+- Absolute and relative imports
+- Dependency management
+- Circular dependency prevention
+- Unit test refactoring
+- Mock namespace resolution
 ## Development Roadmap
 
 | Phase | Status |
@@ -475,8 +591,8 @@ Optimization of network scanning through multithreading.
 | Service Identification | ✅ Completed |
 | Concurrent Scanning | ✅ Completed |
 | Performance Benchmarking | ✅ Completed |
-| Software Architecture | 🔜 Next |
-| Database & Persistence | ⏳ Planned |
+| Software Architecture | ✅ Completed |
+| Database & Persistence | 🔜 Next |
 | Alerting System | ⏳ Planned |
 | REST API | ⏳ Planned |
 | Web Dashboard | ⏳ Planned |

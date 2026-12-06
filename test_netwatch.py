@@ -3,14 +3,14 @@ import errno
 from unittest.mock import patch, call
 
 from main import (
-    misura_statistiche, check_tcp_port, resolve_hostname,
+    measure_statistics, check_tcp_port, resolve_hostname,
     monitor_host, monitor_continuous, get_subnet_hosts,
     discover_hosts, scan_ports, get_service_name, grab_banner, identify_service, scan_host
 )
 
 
-def passed(numero, nome):
-    print(f"Test {numero:02d} {nome} - PASSED")
+def passed(number, name):
+    print(f"Test {number:02d} {name} - PASSED")
 
 
 # ==================== ICMP STATISTICS (01-04) ====================
@@ -21,29 +21,29 @@ test_cases = [
     (3, "No Packet Loss", [12, 18, 24, 26], 4, 0, 0.0, 12.0, 26.0, 20.0)
 ]
 
-for numero, nome, risposte, ricevuti, persi, loss, minimo, massimo, medio in test_cases:
-    with patch("main.misura_rtt") as mock_rtt:
-        mock_rtt.side_effect = risposte
-        risultato = misura_statistiche("8.8.8.8", b"NetWatch", tentativi=4)
+for number, name, responses, received, lost, loss, minimum, maximum, average in test_cases:
+    with patch("main.measure_rtt") as mock_rtt:
+        mock_rtt.side_effect = responses
+        result = measure_statistics("8.8.8.8", b"NetWatch", attempts=4)
 
-        assert risultato == {
-            "pacchetti_inviati": 4,
-            "pacchetti_ricevuti": ricevuti,
-            "pacchetti_persi": persi,
+        assert result == {
+            "packets_sent": 4,
+            "packets_received": received,
+            "packets_lost": lost,
             "packet_loss": loss,
-            "rtt_min": minimo,
-            "rtt_max": massimo,
-            "rtt_medio": medio
-        }, f"Test {numero}: statistiche non corrette"
+            "rtt_min": minimum,
+            "rtt_max": maximum,
+            "rtt_avg": average
+        }, f"Test {number}: incorrect statistics"
 
-        passed(numero, nome)
+        passed(number, name)
 
 try:
-    misura_statistiche("8.8.8.8", tentativi=0)
+    measure_statistics("8.8.8.8", attempts=0)
 except ValueError:
     passed(4, "Invalid Number of Attempts")
 else:
-    raise AssertionError("Il numero di tentativi deve essere positivo")
+    raise AssertionError("The number of attempts must be positive")
 
 
 # ==================== TCP PORT CHECK (05-07, 26-28) ====================
@@ -57,18 +57,18 @@ test_cases = [
     (28, "TCP Host Unreachable", errno.EHOSTUNREACH, "unknown")
 ]
 
-for numero, nome, risposta, atteso in test_cases:
+for number, name, response, expected in test_cases:
     with patch("main.socket.socket") as mock_socket:
         mock_conn = mock_socket.return_value.__enter__.return_value.connect_ex
 
-        if isinstance(risposta, Exception):
-            mock_conn.side_effect = risposta
+        if isinstance(response, Exception):
+            mock_conn.side_effect = response
         else:
-            mock_conn.return_value = risposta
+            mock_conn.return_value = response
 
-        assert check_tcp_port("127.0.0.1", 8080) == atteso, f"Test {numero}: stato errato"
+        assert check_tcp_port("127.0.0.1", 8080) == expected, f"Test {number}: incorrect status"
         mock_conn.assert_called_once_with(("127.0.0.1", 8080))
-        passed(numero, nome)
+        passed(number, name)
 
 
 # ==================== DNS RESOLUTION (08-10) ====================
@@ -80,17 +80,17 @@ test_cases = [
     ])
 ]
 
-for numero, nome, indirizzi in test_cases:
+for number, name, addresses in test_cases:
     with patch("main.socket.getaddrinfo") as mock_dns:
         mock_dns.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))
-            for ip in indirizzi
+            for ip in addresses
         ]
 
-        risultato = resolve_hostname("google.com")
-        assert set(risultato) == set(indirizzi)
-        assert len(risultato) == len(set(indirizzi))
-        passed(numero, nome)
+        result = resolve_hostname("google.com")
+        assert set(result) == set(addresses)
+        assert len(result) == len(set(addresses))
+        passed(number, name)
 
 with patch("main.socket.getaddrinfo") as mock_dns:
     mock_dns.side_effect = socket.gaierror("Resolution error")
@@ -101,15 +101,15 @@ with patch("main.socket.getaddrinfo") as mock_dns:
 # ==================== HOST MONITORING (11-12) ====================
 
 stats_success = {
-    "pacchetti_inviati": 4, "pacchetti_ricevuti": 4,
-    "pacchetti_persi": 0, "packet_loss": 0.0,
-    "rtt_min": 10.5, "rtt_max": 15.2, "rtt_medio": 12.8
+    "packets_sent": 4, "packets_received": 4,
+    "packets_lost": 0, "packet_loss": 0.0,
+    "rtt_min": 10.5, "rtt_max": 15.2, "rtt_avg": 12.8
 }
 
 stats_partial = {
-    "pacchetti_inviati": 4, "pacchetti_ricevuti": 3,
-    "pacchetti_persi": 1, "packet_loss": 25.0,
-    "rtt_min": 11.0, "rtt_max": 16.5, "rtt_medio": 13.5
+    "packets_sent": 4, "packets_received": 3,
+    "packets_lost": 1, "packet_loss": 25.0,
+    "rtt_min": 11.0, "rtt_max": 16.5, "rtt_avg": 13.5
 }
 
 test_cases = [
@@ -117,22 +117,22 @@ test_cases = [
     (12, "Invalid Hostname Monitoring", "test.invalid", [], None)
 ]
 
-for numero, nome, hostname, indirizzi, atteso in test_cases:
+for number, name, hostname, addresses, expected in test_cases:
     with patch("main.resolve_hostname") as mock_dns, \
-         patch("main.misura_statistiche") as mock_stats:
+         patch("main.measure_statistics") as mock_stats:
 
-        mock_dns.return_value = indirizzi
-        mock_stats.return_value = atteso
+        mock_dns.return_value = addresses
+        mock_stats.return_value = expected
 
-        assert monitor_host(hostname) == atteso
+        assert monitor_host(hostname) == expected
         mock_dns.assert_called_once_with(hostname)
 
-        if indirizzi:
-            mock_stats.assert_called_once_with(indirizzi[0])
+        if addresses:
+            mock_stats.assert_called_once_with(addresses[0])
         else:
             mock_stats.assert_not_called()
 
-        passed(numero, nome)
+        passed(number, name)
 
 
 # ==================== CONTINUOUS MONITORING (13-15) ====================
@@ -143,17 +143,17 @@ test_cases = [
     (15, "Continuous Monitoring Zero Cycles", 1.0, 0, [])
 ]
 
-for numero, nome, interval, cycles, attesi in test_cases:
+for number, name, interval, cycles, expected in test_cases:
     with patch("main.monitor_host") as mock_monitor, \
          patch("main.time.sleep") as mock_sleep:
 
-        mock_monitor.side_effect = attesi
+        mock_monitor.side_effect = expected
 
-        assert monitor_continuous("google.com", interval, cycles) == attesi
+        assert monitor_continuous("google.com", interval, cycles) == expected
         assert mock_monitor.call_args_list == [call("google.com")] * cycles
         assert mock_sleep.call_args_list == [call(interval)] * max(0, cycles - 1)
 
-        passed(numero, nome)
+        passed(number, name)
 
 
 # ==================== SUBNET GENERATION (16-21) ====================
@@ -168,15 +168,15 @@ test_cases = [
     (20, "Oversized Subnet", "192.168.0.0/19", [])
 ]
 
-for numero, nome, subnet, attesi in test_cases:
-    assert get_subnet_hosts(subnet) == attesi, f"Test {numero}: subnet errata"
-    passed(numero, nome)
+for number, name, subnet, expected in test_cases:
+    assert get_subnet_hosts(subnet) == expected, f"Test {number}: incorrect subnet"
+    passed(number, name)
 
-risultato = get_subnet_hosts("192.168.0.0/20")
+result = get_subnet_hosts("192.168.0.0/20")
 
-assert len(risultato) == 4094
-assert risultato[0] == "192.168.0.1"
-assert risultato[-1] == "192.168.15.254"
+assert len(result) == 4094
+assert result[0] == "192.168.0.1"
+assert result[-1] == "192.168.15.254"
 
 passed(21, "Subnet Size Boundary")
 
@@ -192,26 +192,29 @@ test_cases = [
     (25, "Discover Hosts with Timeout", "192.168.1.0/29", hosts[:2], [2.45, 4.12], 0.5)
 ]
 
-for numero, nome, subnet, indirizzi, risposte, timeout in test_cases:
+for number, name, subnet, addresses, responses, timeout in test_cases:
     with patch("main.get_subnet_hosts") as mock_hosts, \
-         patch("main.misura_rtt") as mock_rtt:
+         patch("main.measure_rtt") as mock_rtt:
 
-        mock_hosts.return_value = indirizzi
-        mock_rtt.side_effect = risposte
+        mock_hosts.return_value = addresses
+        # Bind responses to hosts, independently of worker execution order.
+        responses_by_host = dict(zip(addresses, responses))
+        mock_rtt.side_effect = lambda server_ip, timeout: responses_by_host[server_ip]
 
-        attesi = [
+        expected = [
             {"ip": ip, "rtt": rtt}
-            for ip, rtt in zip(indirizzi, risposte)
+            for ip, rtt in zip(addresses, responses)
             if rtt is not None
         ]
 
-        assert discover_hosts(subnet, timeout=timeout) == attesi
+        assert discover_hosts(subnet, timeout=timeout) == expected
         mock_hosts.assert_called_once_with(subnet)
-        assert mock_rtt.call_args_list == [
-            call(ip, timeout=timeout) for ip in indirizzi
-        ]
+        mock_rtt.assert_has_calls(
+            [call(ip, timeout=timeout) for ip in addresses], any_order=True
+        )
+        assert mock_rtt.call_count == len(addresses)
 
-        passed(numero, nome)
+        passed(number, name)
 
 
 # ==================== TCP PORT SCANNING (29-31) ====================
@@ -223,42 +226,45 @@ test_cases = [
     (31, "TCP Custom Timeout", [22, 443], ["open", "closed"], 0.5)
 ]
 
-for numero, nome, ports, stati, timeout in test_cases:
+for number, name, ports, statuses, timeout in test_cases:
     with patch("main.check_tcp_port") as mock_check:
 
-        mock_check.side_effect = stati
+        # Bind statuses to ports, independently of worker execution order.
+        statuses_by_port = dict(zip(ports, statuses))
+        mock_check.side_effect = lambda host, port, timeout: statuses_by_port[port]
 
-        attesi = [
-            {"port": port, "status": stato}
-            for port, stato in zip(ports, stati)
+        expected = [
+            {"port": port, "status": status}
+            for port, status in zip(ports, statuses)
         ]
 
-        assert scan_ports("127.0.0.1", ports, timeout) == attesi
-        assert mock_check.call_args_list == [
-            call("127.0.0.1", port, timeout) for port in ports
-        ]
+        assert scan_ports("127.0.0.1", ports, timeout) == expected
+        mock_check.assert_has_calls(
+            [call("127.0.0.1", port, timeout) for port in ports], any_order=True
+        )
+        assert mock_check.call_count == len(ports)
 
-        passed(numero, nome)
+        passed(number, name)
 
 # ==================== PORT MAPPING (32-34) ====================
 
 test_cases = [
     {
-        "test": 32, "nome": "Standard Port", "port": 22, "risultato_atteso" : "ssh"
+        "test": 32, "name": "Standard Port", "port": 22, "expected_result" : "ssh"
     },
     {
-        "test": 33, "nome": "Alternative Port", "port": 8080, "risultato_atteso" : "http-alt"
+        "test": 33, "name": "Alternative Port", "port": 8080, "expected_result" : "http-alt"
     },
     {
-        "test": 34, "nome": "Unknown Port", "port": 12345, "risultato_atteso" : "unknown"
+        "test": 34, "name": "Unknown Port", "port": 12345, "expected_result" : "unknown"
     }
-    
+
 ]
 
 for test in test_cases:
-    risultati = get_service_name(test["port"])
-    assert risultati == test["risultato_atteso"], "La funzione dovrebbe restituire i risultati attesi"
-    passed(test["test"], test["nome"])
+    results = get_service_name(test["port"])
+    assert results == test["expected_result"], "The function should return the expected results"
+    passed(test["test"], test["name"])
 
 # ==================== BANNER GRABBING (35-39) ====================
 
@@ -268,40 +274,40 @@ timeout = 0.5
 
 test_banner = [
     {
-        "test": 35, "nome": "Successful Banner Grabbing","risposta": b"SSH-2.0-OpenSSH_9.6\r\n",  "risultato_atteso" : "SSH-2.0-OpenSSH_9.6"
+        "test": 35, "name": "Successful Banner Grabbing","response": b"SSH-2.0-OpenSSH_9.6\r\n",  "expected_result" : "SSH-2.0-OpenSSH_9.6"
     },
     {
-        "test": 36, "nome": "Empty Banner", "risposta": b"", "risultato_atteso" : None
+        "test": 36, "name": "Empty Banner", "response": b"", "expected_result" : None
     },
     {
-        "test": 37, "nome": "Banner Timeout", "risposta": TimeoutError,"risultato_atteso" : None
+        "test": 37, "name": "Banner Timeout", "response": TimeoutError,"expected_result" : None
     },
     {
-        "test": 39, "nome": "Invalid UTF-8 Bytes", "risposta": 	b"SSH-2.0-OpenSSH\xff\r\n" , "risultato_atteso" : "SSH-2.0-OpenSSH\uFFFD"
+        "test": 39, "name": "Invalid UTF-8 Bytes", "response": 	b"SSH-2.0-OpenSSH\xff\r\n" , "expected_result" : "SSH-2.0-OpenSSH\uFFFD"
     }
-    
+
 ]
 
 for test in test_banner:
     with patch("main.socket.socket") as mock_socket:
         mock_socket_instance = mock_socket.return_value.__enter__.return_value
-        if test["risposta"] is TimeoutError:
-            mock_socket_instance.recv.side_effect = test["risposta"]
+        if test["response"] is TimeoutError:
+            mock_socket_instance.recv.side_effect = test["response"]
         else:
-            mock_socket_instance.recv.return_value = test["risposta"]
-        risultato = grab_banner(host, port, timeout)
-        assert risultato == test["risultato_atteso"], "La funzione deve pulire i byte in entrata"
+            mock_socket_instance.recv.return_value = test["response"]
+        result = grab_banner(host, port, timeout)
+        assert result == test["expected_result"], "The function should decode and strip incoming bytes"
         mock_socket_instance.connect.assert_called_once_with((host, port))
         mock_socket_instance.recv.assert_called_once_with(1024)
         mock_socket_instance.settimeout.assert_called_once_with(0.5)
-        passed(test["test"], test["nome"] )
+        passed(test["test"], test["name"] )
 
 
 with patch("main.socket.socket") as mock_socket:
     mock_socket_instance = mock_socket.return_value.__enter__.return_value
     mock_socket_instance.connect.side_effect = OSError
-    risultato = grab_banner(host, port, timeout)
-    assert risultato is None, "La funzione deve restituire None"
+    result = grab_banner(host, port, timeout)
+    assert result is None, "The function should return None"
     mock_socket_instance.connect.assert_called_once_with((host, port))
     mock_socket_instance.recv.assert_not_called()
     mock_socket_instance.settimeout.assert_called_once_with(0.5)
@@ -312,14 +318,14 @@ with patch("main.socket.socket") as mock_socket:
 
 test_identify_service = [
     {
-        "test": 40, "nome": "Successful Service Identification", "port": 22, "servizio" : "ssh", "banner": "SSH-2.0-OpenSSH_9.6"
+        "test": 40, "name": "Successful Service Identification", "port": 22, "service" : "ssh", "banner": "SSH-2.0-OpenSSH_9.6"
     },
     {
-        "test": 41, "nome": "Known Service Without Banner", "port": 80, "servizio" : "http", "banner" : None
+        "test": 41, "name": "Known Service Without Banner", "port": 80, "service" : "http", "banner" : None
     },
     {
-        "test": 42, "nome": "Unknown Service", "port": 12345, "servizio" : "unknown", "banner": None
-    }    
+        "test": 42, "name": "Unknown Service", "port": 12345, "service" : "unknown", "banner": None
+    }
 ]
 host = "127.0.0.1"
 timeout = 0.5
@@ -327,26 +333,26 @@ for test in test_identify_service:
     port = test["port"]
     with patch("main.get_service_name") as mock_get_service_name, \
         patch("main.grab_banner") as mock_grab_banner:
-            mock_get_service_name.return_value = test["servizio"]
-            mock_grab_banner.return_value = test["banner"]
-            risultati = identify_service(host, port, timeout)
-            assert risultati == {
-                "service": test["servizio"],
+        mock_get_service_name.return_value = test["service"]
+        mock_grab_banner.return_value = test["banner"]
+        results = identify_service(host, port, timeout)
+        assert results == {
+                "service": test["service"],
                 "banner": test["banner"]
-            }, "I risultati dovrebbero essere uguali a quelli attesi"
-            mock_get_service_name.assert_called_once_with(port)
-            mock_grab_banner.assert_called_once_with(host, port, timeout)
-            passed(test["test"], test["nome"])
+        }, "Results should match the expected values"
+        mock_get_service_name.assert_called_once_with(port)
+        mock_grab_banner.assert_called_once_with(host, port, timeout)
+        passed(test["test"], test["name"])
 
 
 test_scan_host = [
     {
         "test": 43,
-        "nome": "Mixed Port States",
+        "name": "Mixed Port States",
         "ports": [22, 80, 443],
-        "stati": ["open", "closed", "timeout"],
+        "statuses": ["open", "closed", "timeout"],
         "call_identify": 1,
-        "risultato_atteso": {
+        "expected_result": {
             "host": "127.0.0.1",
             "ports": [
                 {
@@ -372,11 +378,11 @@ test_scan_host = [
     },
     {
         "test": 44,
-        "nome": "No Open Ports",
+        "name": "No Open Ports",
         "ports": [80, 443],
-        "stati": ["closed", "timeout"],
+        "statuses": ["closed", "timeout"],
         "call_identify": 0,
-        "risultato_atteso": {
+        "expected_result": {
             "host": "127.0.0.1",
             "ports": [
                 {
@@ -396,11 +402,11 @@ test_scan_host = [
     },
     {
         "test": 45,
-        "nome": "Empty Port List",
+        "name": "Empty Port List",
         "ports": [],
-        "stati": [],
+        "statuses": [],
         "call_identify": 0,
-        "risultato_atteso": {
+        "expected_result": {
             "host": "127.0.0.1",
             "ports": []
         }
@@ -412,92 +418,92 @@ timeout = 0.5
 for test in test_scan_host:
     with patch("main.scan_ports") as mock_scan_ports, \
         patch("main.identify_service") as mock_identify_service:
-            mock_scan_ports.return_value = [
+        mock_scan_ports.return_value = [
                 {"port" : port, "status" : status}
-                for port, status in zip(test["ports"], test["stati"])
-            ]
-            if test["call_identify"]:
-                mock_identify_service.return_value = {
+                for port, status in zip(test["ports"], test["statuses"])
+        ]
+        if test["call_identify"]:
+            mock_identify_service.return_value = {
                     "service": "ssh",
                     "banner": "SSH-2.0-OpenSSH_9.6"
-                }
-            risultati = scan_host(host, test["ports"], timeout)
-            assert risultati == test["risultato_atteso"], "Il risultato deve essere uguale a quello atteso"
-            mock_scan_ports.assert_called_once_with(host, test["ports"], timeout)
-            assert mock_identify_service.call_args_list == [
+            }
+        results = scan_host(host, test["ports"], timeout)
+        assert results == test["expected_result"], "The result should match the expected value"
+        mock_scan_ports.assert_called_once_with(host, test["ports"], timeout)
+        assert mock_identify_service.call_args_list == [
                 call(host, port, timeout)
-                for port, status in zip(test["ports"], test["stati"])
+                for port, status in zip(test["ports"], test["statuses"])
                 if status == "open"
-            ]
-            passed(test["test"], test["nome"])
+        ]
+        passed(test["test"], test["name"])
 
 
 
 
 test_concurrent_scan_ports = [
     {
-        "test": 46, "nome": "Concurrent Port Ordering", "port": [443, 22, 80],"worker" : 3, "stati_attesi": ["open", "closed", "timeout"]
+        "test": 46, "name": "Concurrent Port Ordering", "port": [443, 22, 80],"worker" : 3, "expected_statuses": ["open", "closed", "timeout"]
     },
     {
-        "test": 47, "nome": "Duplicate Ports", "port": [22, 80, 22], "worker" : 3, "stati_attesi": ["open", "closed", "open"]
+        "test": 47, "name": "Duplicate Ports", "port": [22, 80, 22], "worker" : 3, "expected_statuses": ["open", "closed", "open"]
     },
     {
-        "test": 48, "nome": "Single Worker", "port": [22, 80, 443], "worker" : 1, "stati_attesi": ["open", "closed", "timeout"]
-    }  
+        "test": 48, "name": "Single Worker", "port": [22, 80, 443], "worker" : 1, "expected_statuses": ["open", "closed", "timeout"]
+    }
 ]
 
 host = "127.0.0.1"
 timeout = 0.5
 for test in test_concurrent_scan_ports:
-    stati = dict(zip(test["port"], test["stati_attesi"]))
+    statuses = dict(zip(test["port"], test["expected_statuses"]))
     with patch("main.check_tcp_port") as mock_check_tcp_port, \
         patch("main.as_completed") as mock_as_completed:
-        mock_check_tcp_port.side_effect = lambda host, port, timeout: stati[port]
+        mock_check_tcp_port.side_effect = lambda host, port, timeout: statuses[port]
         mock_as_completed.side_effect = lambda futures: reversed(list(futures))
-        risultati = scan_ports(host, test["port"], timeout, test["worker"])
-        risultati_attesi = [
+        results = scan_ports(host, test["port"], timeout, test["worker"])
+        expected_results = [
             {"port": port, "status": status}
-            for port, status in zip(test["port"], test["stati_attesi"])
+            for port, status in zip(test["port"], test["expected_statuses"])
         ]
-        assert risultati == risultati_attesi, "I risultati devono essere uguali a quelli attesi"
-        chiamate_attese = [
+        assert results == expected_results, "Results should match the expected values"
+        expected_calls = [
             call(host, port, timeout)
             for port in test["port"]
         ]
         mock_check_tcp_port.assert_has_calls(
-            chiamate_attese,
+            expected_calls,
             any_order=True
         )
         assert mock_check_tcp_port.call_count == len(test["port"])
-        passed(test["test"], test["nome"])
+        passed(test["test"], test["name"])
 
 test_concurrent_discover_host = [
     {
         "test": 49,
-        "nome": "Concurrent Host Ordering",
+        "name": "Concurrent Host Ordering",
         "hosts": ["192.168.1.1", "192.168.1.2", "192.168.1.3", "192.168.1.4"],
         "worker": 4,
         "rtt": [12.5, None, 8.2, None],
-        "risultato_atteso": [
+        "expected_result": [
             {"ip": "192.168.1.1", "rtt": 12.5},
             {"ip": "192.168.1.3", "rtt": 8.2}
         ]
     },
     {
         "test": 50,
-        "nome": "All Hosts Unresponsive",
+        "name": "All Hosts Unresponsive",
         "hosts": ["192.168.1.1", "192.168.1.2", "192.168.1.3"],
         "worker": 3,
         "rtt": [None, None, None],
-        "risultato_atteso": []
+        "expected_result": []
     },
     {
         "test": 51,
-        "nome": "Single Worker Discovery",
+        "name": "Single Worker Discovery",
         "hosts": ["192.168.1.1", "192.168.1.2", "192.168.1.3"],
         "worker": 1,
         "rtt": [5.2, None, 10.4],
-        "risultato_atteso": [
+        "expected_result": [
             {"ip": "192.168.1.1", "rtt": 5.2},
             {"ip": "192.168.1.3", "rtt": 10.4}
         ]
@@ -511,28 +517,26 @@ timeout = 0.5
 for test in test_concurrent_discover_host:
     rtt_hosts = dict(zip(test["hosts"], test["rtt"]))
     with patch("main.get_subnet_hosts") as mock_get_subnet_hosts, \
-         patch("main.misura_rtt") as mock_misura_rtt, \
+         patch("main.measure_rtt") as mock_measure_rtt, \
          patch("main.as_completed") as mock_as_completed:
-            mock_get_subnet_hosts.return_value = test["hosts"]
-            mock_misura_rtt.side_effect = lambda server_ip, timeout: rtt_hosts[server_ip]
-            mock_as_completed.side_effect = lambda futures: reversed(list(futures))
-            risultati = discover_hosts(subnet, timeout, test["worker"])
-            assert risultati == test["risultato_atteso"], "I risultati prodotti devono essere identici a quelli attesi"
-            mock_get_subnet_hosts.assert_called_once_with(subnet)
-            chiamate_attese = [
+        mock_get_subnet_hosts.return_value = test["hosts"]
+        mock_measure_rtt.side_effect = lambda server_ip, timeout: rtt_hosts[server_ip]
+        mock_as_completed.side_effect = lambda futures: reversed(list(futures))
+        results = discover_hosts(subnet, timeout, test["worker"])
+        assert results == test["expected_result"], "Results should match the expected values"
+        mock_get_subnet_hosts.assert_called_once_with(subnet)
+        expected_calls = [
                 call(host, timeout= timeout)
                 for host in test["hosts"]
-            ]
-            mock_misura_rtt.assert_has_calls(
-                chiamate_attese,
+        ]
+        mock_measure_rtt.assert_has_calls(
+                expected_calls,
                 any_order=True
-            )
-            assert mock_misura_rtt.call_count == len(test["hosts"])
-            passed(test["test"], test["nome"])
+        )
+        assert mock_measure_rtt.call_count == len(test["hosts"])
+        passed(test["test"], test["name"])
 
-            
+
 print("\n" + "=" * 50)
 print("NETWATCH - ALL 51 TESTS PASSED")
 print("=" * 50)
-
-

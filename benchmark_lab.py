@@ -6,14 +6,13 @@ timeout = 1.0
 workers = [1, 5, 10, 20, 50]
 
 for worker in workers:
-    inizio = time.monotonic()
-    risultati = discover_hosts(subnet, timeout, worker)
-    fine = time.monotonic()
-    tempo_totale = fine - inizio
+    start = time.monotonic()
+    results = discover_hosts(subnet, timeout, worker)
+    end = time.monotonic()
+    elapsed_time = end - start
     if worker == 1:
-        tempo_base = tempo_totale
-        print(f"Worker: {worker}, Tempo: {tempo_totale}s, Host: {len(risultati)}")
+        baseline_time = elapsed_time
+        print(f"Worker: {worker}, Time: {elapsed_time}s, Host: {len(results)}")
     else:
-        speedup = tempo_base / tempo_totale
-        print(f"Worker: {worker}, Tempo: {tempo_totale}s, Host: {len(risultati)}, Speedup: {speedup}x")
-    
+        speedup = baseline_time / elapsed_time
+        print(f"Worker: {worker}, Time: {elapsed_time}s, Host: {len(results)}, Speedup: {speedup}x")

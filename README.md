@@ -299,6 +299,14 @@ NetWatch currently includes **51 passing automated tests**.
 Performance benchmarks are conducted separately from
 automated unit tests.
 
+The tests retain their data-driven tables and use mocked network
+operations, so the automated suite needs no network access or elevated
+privileges. Concurrent mocks select responses by host or port rather
+than call order. Call assertions allow any worker order while checking
+the exact call count; result assertions still require input order,
+including duplicate ports. Dedicated cases reverse future collection
+order to verify this behavior.
+
 ## How to Run
 
 ### Requirements
@@ -355,6 +363,28 @@ workers = [1, 5, 10, 20, 50]
 
 NetWatch is currently organized as a collection of reusable
 Python functions.
+
+All identifiers, parameters, result keys, comments and messages use
+English. The ICMP helpers are `calculate_checksum(data)`,
+`measure_rtt(server_ip, payload=b"NetWatch", timeout=1.0)` and
+`measure_statistics(server_ip, payload=b"NetWatch", timeout=1.0, attempts=4)`.
+Callers should use these names and the English statistics keys below.
+
+```python
+from main import measure_statistics
+
+statistics = measure_statistics("192.168.1.1", attempts=4)
+print(statistics)
+# Example result (RTTs in milliseconds, packet loss as a percentage):
+# {
+#     "packets_sent": 4, "packets_received": 3, "packets_lost": 1,
+#     "packet_loss": 25.0, "rtt_min": 10.0, "rtt_max": 30.0,
+#     "rtt_avg": 20.0
+# }
+```
+
+When every request times out, all three RTT statistics are `None`.
+The `attempts` parameter must be greater than zero.
 
 ```python
 from main import discover_hosts, scan_host

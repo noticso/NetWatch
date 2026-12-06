@@ -1,0 +1,73 @@
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import ipaddress
+
+from .icmp import measure_rtt
+from .tcp import check_tcp_port
+from .services import identify_service
+
+def get_subnet_hosts(subnet: str) -> list[str]:
+    try:
+        network = ipaddress.ip_network(subnet, strict=False)
+        if(network.version != 4):
+            raise ValueError("The subnet must be IPv4")
+        if(network.num_addresses > 4096):
+            raise ValueError("The subnet is too large; maximum 4096 addresses")
+        return [str(address) for address in network.hosts()]
+    except ValueError:
+        return []
+
+def discover_hosts(subnet: str, timeout: float = 1.0, max_workers : int = 20) -> list[dict]:
+    hosts = get_subnet_hosts(subnet)
+    futures = {}
+    results = [None] * len(hosts)
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for index, host in enumerate(hosts):
+            future = executor.submit(measure_rtt, host, timeout=timeout)
+            futures[future] = (index, host)
+        for future in as_completed(futures):
+            rtt = future.result()
+            if rtt is not None:
+                index, host = futures[future]
+                results[index] = {
+                      "ip" : host,
+                      "rtt" : rtt
+                }
+        return [result for result in results if result is not None]
+
+def scan_ports(host:str, ports: list[int], timeout: float = 2.0, max_workers: int = 20) -> list[dict]:
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {}
+        results = [None] * len(ports)
+        for index, port in enumerate(ports):
+            future = executor.submit(check_tcp_port, host, port, timeout)
+            futures[future] = (index, port)
+        for future in as_completed(futures):
+            index, port = futures[future]
+            status = future.result()
+            results[index]= {
+                  "port" : port,
+                  "status" : status
+            }
+        return results
+
+def scan_host(host: str, ports: list[int], timeout: float = 2.0) -> dict:
+    res = {
+          "host": host,
+          "ports" : []
+    }
+    scan_results = scan_ports(host, ports, timeout)
+    for port in scan_results:
+        if port["status"] == "open":
+            service = identify_service(host, port["port"], timeout)
+        else:
+            service = {
+                  "service": None,
+                  "banner" : None
+            }
+        res["ports"].append({
+                    "port": port["port"],
+                    "status": port["status"],
+                    "service": service["service"],
+                    "banner": service["banner"]
+               })
+    return res

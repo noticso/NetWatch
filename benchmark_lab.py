@@ -1,5 +1,7 @@
 import time
-from main import discover_hosts
+
+from netwatch.discovery import discover_hosts
+
 
 subnet = "192.168.1.0/24"
 timeout = 1.0

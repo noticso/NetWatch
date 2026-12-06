@@ -2,10 +2,20 @@ import socket
 import errno
 from unittest.mock import patch, call
 
-from main import (
-    measure_statistics, check_tcp_port, resolve_hostname,
-    monitor_host, monitor_continuous, get_subnet_hosts,
-    discover_hosts, scan_ports, get_service_name, grab_banner, identify_service, scan_host
+from netwatch.icmp import measure_statistics
+from netwatch.tcp import check_tcp_port
+from netwatch.dns import resolve_hostname
+from netwatch.monitoring import monitor_host, monitor_continuous
+from netwatch.discovery import (
+    get_subnet_hosts,
+    discover_hosts,
+    scan_ports,
+    scan_host
+)
+from netwatch.services import (
+    get_service_name,
+    grab_banner,
+    identify_service
 )
 
 
@@ -22,7 +32,7 @@ test_cases = [
 ]
 
 for number, name, responses, received, lost, loss, minimum, maximum, average in test_cases:
-    with patch("main.measure_rtt") as mock_rtt:
+    with patch("netwatch.icmp.measure_rtt") as mock_rtt:
         mock_rtt.side_effect = responses
         result = measure_statistics("8.8.8.8", b"NetWatch", attempts=4)
 
@@ -58,7 +68,7 @@ test_cases = [
 ]
 
 for number, name, response, expected in test_cases:
-    with patch("main.socket.socket") as mock_socket:
+    with patch("netwatch.tcp.socket.socket") as mock_socket:
         mock_conn = mock_socket.return_value.__enter__.return_value.connect_ex
 
         if isinstance(response, Exception):
@@ -81,7 +91,7 @@ test_cases = [
 ]
 
 for number, name, addresses in test_cases:
-    with patch("main.socket.getaddrinfo") as mock_dns:
+    with patch("netwatch.dns.socket.getaddrinfo") as mock_dns:
         mock_dns.return_value = [
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))
             for ip in addresses
@@ -92,7 +102,7 @@ for number, name, addresses in test_cases:
         assert len(result) == len(set(addresses))
         passed(number, name)
 
-with patch("main.socket.getaddrinfo") as mock_dns:
+with patch("netwatch.dns.socket.getaddrinfo") as mock_dns:
     mock_dns.side_effect = socket.gaierror("Resolution error")
     assert resolve_hostname("invalid.hostname") == []
     passed(10, "Invalid Hostname Resolution")
@@ -118,8 +128,8 @@ test_cases = [
 ]
 
 for number, name, hostname, addresses, expected in test_cases:
-    with patch("main.resolve_hostname") as mock_dns, \
-         patch("main.measure_statistics") as mock_stats:
+    with patch("netwatch.monitoring.resolve_hostname") as mock_dns, \
+         patch("netwatch.monitoring.measure_statistics") as mock_stats:
 
         mock_dns.return_value = addresses
         mock_stats.return_value = expected
@@ -144,8 +154,8 @@ test_cases = [
 ]
 
 for number, name, interval, cycles, expected in test_cases:
-    with patch("main.monitor_host") as mock_monitor, \
-         patch("main.time.sleep") as mock_sleep:
+    with patch("netwatch.monitoring.monitor_host") as mock_monitor, \
+         patch("netwatch.monitoring.time.sleep") as mock_sleep:
 
         mock_monitor.side_effect = expected
 
@@ -193,8 +203,8 @@ test_cases = [
 ]
 
 for number, name, subnet, addresses, responses, timeout in test_cases:
-    with patch("main.get_subnet_hosts") as mock_hosts, \
-         patch("main.measure_rtt") as mock_rtt:
+    with patch("netwatch.discovery.get_subnet_hosts") as mock_hosts, \
+         patch("netwatch.discovery.measure_rtt") as mock_rtt:
 
         mock_hosts.return_value = addresses
         # Bind responses to hosts, independently of worker execution order.
@@ -227,7 +237,7 @@ test_cases = [
 ]
 
 for number, name, ports, statuses, timeout in test_cases:
-    with patch("main.check_tcp_port") as mock_check:
+    with patch("netwatch.discovery.check_tcp_port") as mock_check:
 
         # Bind statuses to ports, independently of worker execution order.
         statuses_by_port = dict(zip(ports, statuses))
@@ -289,7 +299,7 @@ test_banner = [
 ]
 
 for test in test_banner:
-    with patch("main.socket.socket") as mock_socket:
+    with patch("netwatch.services.socket.socket") as mock_socket:
         mock_socket_instance = mock_socket.return_value.__enter__.return_value
         if test["response"] is TimeoutError:
             mock_socket_instance.recv.side_effect = test["response"]
@@ -303,7 +313,7 @@ for test in test_banner:
         passed(test["test"], test["name"] )
 
 
-with patch("main.socket.socket") as mock_socket:
+with patch("netwatch.services.socket.socket") as mock_socket:
     mock_socket_instance = mock_socket.return_value.__enter__.return_value
     mock_socket_instance.connect.side_effect = OSError
     result = grab_banner(host, port, timeout)
@@ -331,8 +341,8 @@ host = "127.0.0.1"
 timeout = 0.5
 for test in test_identify_service:
     port = test["port"]
-    with patch("main.get_service_name") as mock_get_service_name, \
-        patch("main.grab_banner") as mock_grab_banner:
+    with patch("netwatch.services.get_service_name") as mock_get_service_name, \
+        patch("netwatch.services.grab_banner") as mock_grab_banner:
         mock_get_service_name.return_value = test["service"]
         mock_grab_banner.return_value = test["banner"]
         results = identify_service(host, port, timeout)
@@ -416,8 +426,8 @@ host = "127.0.0.1"
 timeout = 0.5
 
 for test in test_scan_host:
-    with patch("main.scan_ports") as mock_scan_ports, \
-        patch("main.identify_service") as mock_identify_service:
+    with patch("netwatch.discovery.scan_ports") as mock_scan_ports, \
+        patch("netwatch.discovery.identify_service") as mock_identify_service:
         mock_scan_ports.return_value = [
                 {"port" : port, "status" : status}
                 for port, status in zip(test["ports"], test["statuses"])
@@ -456,8 +466,8 @@ host = "127.0.0.1"
 timeout = 0.5
 for test in test_concurrent_scan_ports:
     statuses = dict(zip(test["port"], test["expected_statuses"]))
-    with patch("main.check_tcp_port") as mock_check_tcp_port, \
-        patch("main.as_completed") as mock_as_completed:
+    with patch("netwatch.discovery.check_tcp_port") as mock_check_tcp_port, \
+        patch("netwatch.discovery.as_completed") as mock_as_completed:
         mock_check_tcp_port.side_effect = lambda host, port, timeout: statuses[port]
         mock_as_completed.side_effect = lambda futures: reversed(list(futures))
         results = scan_ports(host, test["port"], timeout, test["worker"])
@@ -516,9 +526,9 @@ timeout = 0.5
 
 for test in test_concurrent_discover_host:
     rtt_hosts = dict(zip(test["hosts"], test["rtt"]))
-    with patch("main.get_subnet_hosts") as mock_get_subnet_hosts, \
-         patch("main.measure_rtt") as mock_measure_rtt, \
-         patch("main.as_completed") as mock_as_completed:
+    with patch("netwatch.discovery.get_subnet_hosts") as mock_get_subnet_hosts, \
+         patch("netwatch.discovery.measure_rtt") as mock_measure_rtt, \
+         patch("netwatch.discovery.as_completed") as mock_as_completed:
         mock_get_subnet_hosts.return_value = test["hosts"]
         mock_measure_rtt.side_effect = lambda server_ip, timeout: rtt_hosts[server_ip]
         mock_as_completed.side_effect = lambda futures: reversed(list(futures))

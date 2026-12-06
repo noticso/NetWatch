@@ -3,6 +3,9 @@ import struct
 import time
 import ipaddress
 import errno
+import secrets
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
 
 COMMON_PORTS = {
     21: "ftp",
@@ -33,8 +36,8 @@ def calcola_checksum(dati):
     return 65535 - somma
 
 def misura_rtt(server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1.0) -> float | None:
-    identifier = 258
-    sequence_number = 1
+    identifier = secrets.randbelow(2**16)
+    sequence_number = secrets.randbelow(2**16)
     header = struct.pack(
         "!BBHHH",  
         8, # type: ECHO_REQUEST 
@@ -179,8 +182,25 @@ def get_subnet_hosts(subnet: str) -> list[str]:
     except ValueError:
         return []
 
-def discover_hosts(subnet: str, timeout: float = 1.0) -> list[dict]:
+def discover_hosts(subnet: str, timeout: float = 1.0, max_workers : int = 20) -> list[dict]:
     hosts = get_subnet_hosts(subnet)
+    futures = {}
+    risultati = [None] * len(hosts)
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for index, host in enumerate(hosts):
+            future = executor.submit(misura_rtt, host, timeout=timeout)
+            futures[future] = (index, host)
+        for future in as_completed(futures):
+            rtt = future.result()
+            if rtt is not None:
+                 index, host = futures[future]
+                 risultati[index] = {
+                      "ip" : host,
+                      "rtt" : rtt 
+                 }
+        return [risultato for risultato in risultati if risultato is not None]
+                 
+
     risultati = []
     for host in hosts:
         rtt = misura_rtt(host, timeout=timeout)
@@ -188,12 +208,21 @@ def discover_hosts(subnet: str, timeout: float = 1.0) -> list[dict]:
             risultati.append({"ip": host, "rtt": rtt})
     return risultati 
 
-def scan_ports(host:str, ports: list[int], timeout: float = 2.0) -> list[dict]:
-    risultati = []
-    for port in ports:
-        status = check_tcp_port(host, port, timeout)
-        risultati.append({"port": port, "status": status})
-    return risultati
+def scan_ports(host:str, ports: list[int], timeout: float = 2.0, max_workers: int = 20) -> list[dict]:
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {}
+        risultati = [None] * len(ports)
+        for index, port in enumerate(ports):
+            future = executor.submit(check_tcp_port, host, port, timeout)
+            futures[future] = (index, port)
+        for future in as_completed(futures):
+             index, port = futures[future]
+             status = future.result()
+             risultati[index]= {
+                  "port" : port,
+                  "status" : status
+             }
+        return risultati
 
 def get_service_name(port: int)-> str:
     return COMMON_PORTS.get(port, "unknown")

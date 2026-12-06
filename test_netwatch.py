@@ -244,13 +244,13 @@ for numero, nome, ports, stati, timeout in test_cases:
 
 test_cases = [
     {
-        "test": 32, "nome": "PORTA STANDARD", "port": 22, "risultato_atteso" : "ssh"
+        "test": 32, "nome": "Standard Port", "port": 22, "risultato_atteso" : "ssh"
     },
     {
-        "test": 33, "nome": "PORTA ALTERNATIVA", "port": 8080, "risultato_atteso" : "http-alt"
+        "test": 33, "nome": "Alternative Port", "port": 8080, "risultato_atteso" : "http-alt"
     },
     {
-        "test": 34, "nome": "PORTA SCONOSCIUTA", "port": 12345, "risultato_atteso" : "unknown"
+        "test": 34, "nome": "Unknown Port", "port": 12345, "risultato_atteso" : "unknown"
     }
     
 ]
@@ -433,8 +433,106 @@ for test in test_scan_host:
 
 
 
+
+test_concurrent_scan_ports = [
+    {
+        "test": 46, "nome": "Concurrent Port Ordering", "port": [443, 22, 80],"worker" : 3, "stati_attesi": ["open", "closed", "timeout"]
+    },
+    {
+        "test": 47, "nome": "Duplicate Ports", "port": [22, 80, 22], "worker" : 3, "stati_attesi": ["open", "closed", "open"]
+    },
+    {
+        "test": 48, "nome": "Single Worker", "port": [22, 80, 443], "worker" : 1, "stati_attesi": ["open", "closed", "timeout"]
+    }  
+]
+
+host = "127.0.0.1"
+timeout = 0.5
+for test in test_concurrent_scan_ports:
+    stati = dict(zip(test["port"], test["stati_attesi"]))
+    with patch("main.check_tcp_port") as mock_check_tcp_port, \
+        patch("main.as_completed") as mock_as_completed:
+        mock_check_tcp_port.side_effect = lambda host, port, timeout: stati[port]
+        mock_as_completed.side_effect = lambda futures: reversed(list(futures))
+        risultati = scan_ports(host, test["port"], timeout, test["worker"])
+        risultati_attesi = [
+            {"port": port, "status": status}
+            for port, status in zip(test["port"], test["stati_attesi"])
+        ]
+        assert risultati == risultati_attesi, "I risultati devono essere uguali a quelli attesi"
+        chiamate_attese = [
+            call(host, port, timeout)
+            for port in test["port"]
+        ]
+        mock_check_tcp_port.assert_has_calls(
+            chiamate_attese,
+            any_order=True
+        )
+        assert mock_check_tcp_port.call_count == len(test["port"])
+        passed(test["test"], test["nome"])
+
+test_concurrent_discover_host = [
+    {
+        "test": 49,
+        "nome": "Concurrent Host Ordering",
+        "hosts": ["192.168.1.1", "192.168.1.2", "192.168.1.3", "192.168.1.4"],
+        "worker": 4,
+        "rtt": [12.5, None, 8.2, None],
+        "risultato_atteso": [
+            {"ip": "192.168.1.1", "rtt": 12.5},
+            {"ip": "192.168.1.3", "rtt": 8.2}
+        ]
+    },
+    {
+        "test": 50,
+        "nome": "All Hosts Unresponsive",
+        "hosts": ["192.168.1.1", "192.168.1.2", "192.168.1.3"],
+        "worker": 3,
+        "rtt": [None, None, None],
+        "risultato_atteso": []
+    },
+    {
+        "test": 51,
+        "nome": "Single Worker Discovery",
+        "hosts": ["192.168.1.1", "192.168.1.2", "192.168.1.3"],
+        "worker": 1,
+        "rtt": [5.2, None, 10.4],
+        "risultato_atteso": [
+            {"ip": "192.168.1.1", "rtt": 5.2},
+            {"ip": "192.168.1.3", "rtt": 10.4}
+        ]
+    }
+]
+
+subnet = "192.168.1.0/24"
+timeout = 0.5
+
+
+for test in test_concurrent_discover_host:
+    rtt_hosts = dict(zip(test["hosts"], test["rtt"]))
+    with patch("main.get_subnet_hosts") as mock_get_subnet_hosts, \
+         patch("main.misura_rtt") as mock_misura_rtt, \
+         patch("main.as_completed") as mock_as_completed:
+            mock_get_subnet_hosts.return_value = test["hosts"]
+            mock_misura_rtt.side_effect = lambda server_ip, timeout: rtt_hosts[server_ip]
+            mock_as_completed.side_effect = lambda futures: reversed(list(futures))
+            risultati = discover_hosts(subnet, timeout, test["worker"])
+            assert risultati == test["risultato_atteso"], "I risultati prodotti devono essere identici a quelli attesi"
+            mock_get_subnet_hosts.assert_called_once_with(subnet)
+            chiamate_attese = [
+                call(host, timeout= timeout)
+                for host in test["hosts"]
+            ]
+            mock_misura_rtt.assert_has_calls(
+                chiamate_attese,
+                any_order=True
+            )
+            assert mock_misura_rtt.call_count == len(test["hosts"])
+            passed(test["test"], test["nome"])
+
+            
 print("\n" + "=" * 50)
-print("NETWATCH - ALL 45 TESTS PASSED")
+print("NETWATCH - ALL 51 TESTS PASSED")
 print("=" * 50)
 
 

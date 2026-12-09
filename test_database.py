@@ -17,11 +17,25 @@ from netwatch.database import (
     get_network_scan_hosts,
     get_tcp_scans,
     get_tcp_scan_results,
+    get_alert_state,
+    upsert_alert_state,
+    create_alert,
+    resolve_alert,
+    get_active_alerts,
+    get_alert_history
 )
 
 SCHEMA = str(Path(__file__).resolve().parent / "data" / "schema.sql")
-TABLES = {"hosts", "icmp_statistics", "network_scans", "network_scan_hosts",
-          "tcp_scans", "tcp_results"}
+TABLES = {
+    "hosts",
+    "icmp_statistics",
+    "network_scans",
+    "network_scan_hosts",
+    "tcp_scans",
+    "tcp_results",
+    "alert_states",
+    "alerts"
+}
 IP, HOST = "192.168.1.10", "Test-Host"
 STAMP = "2026-12-09T16:30:00.000Z"
 SUBNET, WORKERS, TIMEOUT = "192.168.1.0/24", 20, 1.0
@@ -655,6 +669,358 @@ def db34():
                     raise AssertionError(
                         f"{function.__name__} must reject invalid limits"
                     )
+from contextlib import contextmanager
+
+ALERT_TYPE = "HIGH_LATENCY"
+SEVERITY = "WARNING"
+TRIGGERED = "2026-12-09T20:00:00.000Z"
+RESOLVED = "2026-12-09T20:05:00.000Z"
+
+
+@contextmanager
+def expect_alert_integrity_error():
+    try:
+        yield
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("Expected IntegrityError")
+
+
+def db35():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+        assert get_alert_state(connection, host_id, ALERT_TYPE) is None
+
+
+def db36():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+
+        upsert_alert_state(
+            connection, host_id, ALERT_TYPE, "PENDING", 2, 0
+        )
+
+        assert get_alert_state(connection, host_id, ALERT_TYPE) == {
+            "host_id": host_id,
+            "alert_type": ALERT_TYPE,
+            "state": "PENDING",
+            "failure_count": 2,
+            "recovery_count": 0
+        }
+
+
+def db37():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+
+        upsert_alert_state(
+            connection, host_id, ALERT_TYPE, "PENDING", 1, 0
+        )
+        upsert_alert_state(
+            connection, host_id, ALERT_TYPE, "FIRING", 0, 0
+        )
+
+        state = get_alert_state(connection, host_id, ALERT_TYPE)
+
+        assert state["state"] == "FIRING"
+        assert state["failure_count"] == 0
+        assert state["recovery_count"] == 0
+        assert count(connection, "alert_states") == 1
+
+
+def db38():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+
+        invalid_states = [
+            ("INVALID", 0, 0),
+            ("NORMAL", 1, 0),
+            ("NORMAL", 0, 1),
+            ("PENDING", 0, 0),
+            ("PENDING", 1, 1),
+            ("FIRING", 1, 0),
+            ("FIRING", 0, -1),
+            ("PENDING", -1, 0)
+        ]
+
+        for state, failures, recoveries in invalid_states:
+            with expect_alert_integrity_error():
+                upsert_alert_state(
+                    connection, host_id, ALERT_TYPE,
+                    state, failures, recoveries
+                )
+
+        assert count(connection, "alert_states") == 0
+
+
+def db39():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+
+        alert_id = create_alert(
+            connection, host_id, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        assert isinstance(alert_id, int)
+        assert alert_id > 0
+
+        alerts = get_alert_history(connection, host_id)
+
+        assert alerts == [{
+            "id": alert_id,
+            "host_id": host_id,
+            "alert_type": ALERT_TYPE,
+            "severity": SEVERITY,
+            "triggered_at": TRIGGERED,
+            "resolved_at": None
+        }]
+
+
+def db40():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+
+        create_alert(
+            connection, host_id, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        with expect_alert_integrity_error():
+            create_alert(
+                connection, host_id, ALERT_TYPE,
+                SEVERITY, TRIGGERED
+            )
+
+        assert count(connection, "alerts") == 1
+
+
+def db41():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+
+        create_alert(
+            connection, host_id, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        assert resolve_alert(
+            connection, host_id, ALERT_TYPE, RESOLVED
+        ) is True
+
+        assert get_active_alerts(connection) == []
+
+        history = get_alert_history(connection, host_id)
+        assert history[0]["resolved_at"] == RESOLVED
+
+
+def db42():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+
+        assert resolve_alert(
+            connection, host_id, ALERT_TYPE, RESOLVED
+        ) is False
+
+        create_alert(
+            connection, host_id, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        resolve_alert(
+            connection, host_id, ALERT_TYPE, RESOLVED
+        )
+
+        assert resolve_alert(
+            connection, host_id, ALERT_TYPE,
+            "2026-12-09T20:10:00.000Z"
+        ) is False
+
+        history = get_alert_history(connection, host_id)
+        assert history[0]["resolved_at"] == RESOLVED
+
+
+def db43():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+
+        first_id = create_alert(
+            connection, host_id, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        resolve_alert(
+            connection, host_id, ALERT_TYPE, RESOLVED
+        )
+
+        second_id = create_alert(
+            connection, host_id, ALERT_TYPE,
+            SEVERITY, "2026-12-09T20:10:00.000Z"
+        )
+
+        assert first_id != second_id
+        assert count(connection, "alerts") == 2
+
+        active = get_active_alerts(connection)
+
+        assert len(active) == 1
+        assert active[0]["id"] == second_id
+
+
+def db44():
+    with test_db() as connection:
+        host1 = upsert_host(connection, "192.168.1.1")
+        host2 = upsert_host(connection, "192.168.1.2")
+
+        assert get_active_alerts(connection) == []
+
+        create_alert(
+            connection, host1, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        resolve_alert(
+            connection, host1, ALERT_TYPE, RESOLVED
+        )
+
+        first_active = create_alert(
+            connection, host1, "HIGH_PACKET_LOSS",
+            "WARNING", TRIGGERED
+        )
+
+        second_active = create_alert(
+            connection, host2, "HOST_UNREACHABLE",
+            "CRITICAL", TRIGGERED
+        )
+
+        alerts = get_active_alerts(connection)
+
+        assert len(alerts) == 2
+        assert [alert["id"] for alert in alerts] == [
+            second_active, first_active
+        ]
+
+
+def db45():
+    with test_db() as connection:
+        host1 = upsert_host(connection, "192.168.1.1")
+        host2 = upsert_host(connection, "192.168.1.2")
+
+        assert get_alert_history(connection, host1) == []
+
+        first_id = create_alert(
+            connection, host1, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        resolve_alert(
+            connection, host1, ALERT_TYPE, RESOLVED
+        )
+
+        second_id = create_alert(
+            connection, host1, "HIGH_PACKET_LOSS",
+            "WARNING", RESOLVED
+        )
+
+        create_alert(
+            connection, host2, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        history = get_alert_history(connection, host1)
+
+        assert len(history) == 2
+        assert [alert["id"] for alert in history] == [
+            second_id, first_id
+        ]
+
+        assert history[0]["resolved_at"] is None
+        assert history[1]["resolved_at"] == RESOLVED
+
+        limited = get_alert_history(connection, host1, 1)
+
+        assert len(limited) == 1
+        assert limited[0]["id"] == second_id
+
+
+def db46():
+    with test_db() as connection:
+        for limit in (0, -1, -100):
+            try:
+                get_alert_history(connection, 1, limit)
+            except ValueError as error:
+                assert str(error) == "Limit must be greater than zero"
+            else:
+                raise AssertionError("Expected ValueError")
+
+
+def db47():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+
+        invalid_alerts = [
+            (host_id, "INVALID", "WARNING"),
+            (host_id, ALERT_TYPE, "INVALID"),
+            (99999, ALERT_TYPE, SEVERITY)
+        ]
+
+        for invalid_host, alert_type, severity in invalid_alerts:
+            with expect_alert_integrity_error():
+                create_alert(
+                    connection, invalid_host,
+                    alert_type, severity, TRIGGERED
+                )
+
+        with expect_alert_integrity_error():
+            upsert_alert_state(
+                connection, host_id, "INVALID", "NORMAL", 0, 0
+            )
+
+        with expect_alert_integrity_error():
+            upsert_alert_state(
+                connection, 99999, ALERT_TYPE, "NORMAL", 0, 0
+            )
+
+        create_alert(
+            connection, host_id, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        with expect_alert_integrity_error():
+            resolve_alert(
+                connection, host_id, ALERT_TYPE,
+                "2026-12-09T19:00:00.000Z"
+            )
+
+        assert count(connection, "alerts") == 1
+        assert len(get_active_alerts(connection)) == 1
+
+
+def db48():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1")
+        connection.commit()
+
+        upsert_alert_state(
+            connection, host_id, ALERT_TYPE, "FIRING", 0, 0
+        )
+
+        create_alert(
+            connection, host_id, ALERT_TYPE,
+            SEVERITY, TRIGGERED
+        )
+
+        connection.rollback()
+
+        assert get_alert_state(
+            connection, host_id, ALERT_TYPE
+        ) is None
+
+        assert get_active_alerts(connection) == []
+        assert count(connection, "alerts") == 0
+        assert count(connection, "alert_states") == 0
+        assert count(connection, "hosts") == 1
 TESTS = [
     (db01, "Connection Creation"), (db02, "Foreign Key Enforcement"),
     (db03, "Database Initialization"), (db04, "Database Initialization Idempotency"),
@@ -673,6 +1039,13 @@ TESTS = [
     (db29, "ICMP History Retrieval"), (db30, "Network Scan History Retrieval"),
     (db31, "Network Scan Hosts Retrieval"), (db32, "TCP Scan History Retrieval"),
     (db33, "TCP Scan Results Retrieval"), (db34, "Invalid Retrieval Limits"),
+    (db35, "Missing Alert State"), (db36, "Alert State Insertion"),
+    (db37, "Alert State Update"), (db38, "Alert State Constraints"),
+    (db39, "Alert Creation"), (db40, "Duplicate Active Alert"),
+    (db41, "Alert Resolution"), (db42, "Missing Active Alert"),
+    (db43, "Alert Reactivation"), (db44, "Active Alerts Retrieval"),
+    (db45, "Alert History Retrieval"), (db46, "Invalid Alert History Limit"),
+    (db47, "Alert Constraints"), (db48, "Alert Transaction Rollback"),
 ]
 
 

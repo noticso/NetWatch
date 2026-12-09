@@ -11,7 +11,10 @@ from netwatch.database import (
     get_network_scans,
     get_network_scan_hosts,
     get_tcp_scans,
-    get_tcp_scan_results
+    get_tcp_scan_results,
+    get_alert_state,
+    get_active_alerts,
+    get_alert_history,
 )
 
 from netwatch.persistence import (
@@ -19,7 +22,7 @@ from netwatch.persistence import (
     discover_and_save,
     scan_and_save
 )
-
+from netwatch.alerts import process_alerts
 
 # ============================================================
 # CONSTANTS
@@ -86,7 +89,38 @@ def read_database(db_path):
     finally:
         connection.close()
 
+def alert_statistics(rtt_avg=150.0):
+    return {
+        "packets_sent": 4,
+        "packets_received": 4,
+        "packets_lost": 0,
+        "packet_loss": 0.0,
+        "rtt_min": rtt_avg - 5,
+        "rtt_max": rtt_avg + 5,
+        "rtt_avg": rtt_avg
+    }
 
+
+def simulate_monitoring(db_path, rtt_avg=150.0, cycles=1):
+    stats = alert_statistics(rtt_avg)
+
+    with patch(
+        "netwatch.persistence.resolve_hostname",
+        return_value=["8.8.8.8"]
+    ), patch(
+        "netwatch.persistence.measure_statistics",
+        return_value=stats
+    ):
+        for _ in range(cycles):
+            assert monitor_and_save(
+                db_path, "google.com"
+            ) == stats
+
+
+def get_test_host_id(connection):
+    hosts = get_hosts(connection)
+    assert len(hosts) == 1
+    return hosts[0]["id"]
 # ============================================================
 # INT-01 — ICMP Persistence
 # ============================================================
@@ -316,7 +350,175 @@ def int07():
             assert get_hosts(connection) == [], \
                 "Failed transaction must remove the inserted host"
 
+# INT-08 — Alert State Persistence
 
+def int08():
+    with temporary_database() as db_path:
+        for expected_count in (1, 2):
+            simulate_monitoring(db_path)
+
+            with read_database(db_path) as connection:
+                host_id = get_test_host_id(connection)
+
+                state = get_alert_state(
+                    connection, host_id, "HIGH_LATENCY"
+                )
+
+                assert state["state"] == "PENDING"
+                assert state["failure_count"] == expected_count
+                assert state["recovery_count"] == 0
+                assert get_active_alerts(connection) == []
+
+
+# INT-09 — Automatic Alert Trigger
+
+def int09():
+    with temporary_database() as db_path:
+        simulate_monitoring(db_path, cycles=3)
+
+        with read_database(db_path) as connection:
+            host_id = get_test_host_id(connection)
+
+            state = get_alert_state(
+                connection, host_id, "HIGH_LATENCY"
+            )
+
+            assert state["state"] == "FIRING"
+            assert state["failure_count"] == 0
+            assert state["recovery_count"] == 0
+
+            alerts = get_active_alerts(connection)
+
+            assert len(alerts) == 1
+            assert alerts[0]["host_id"] == host_id
+            assert alerts[0]["alert_type"] == "HIGH_LATENCY"
+            assert alerts[0]["severity"] == "WARNING"
+
+            history = get_icmp_history(connection, host_id)
+
+            assert len(history) == 3
+            assert alerts[0]["triggered_at"] == history[0]["timestamp"]
+
+
+# INT-10 — Alert Deduplication
+
+def int10():
+    with temporary_database() as db_path:
+        simulate_monitoring(db_path, cycles=3)
+
+        with read_database(db_path) as connection:
+            original_alert = get_active_alerts(connection)[0]
+
+        simulate_monitoring(db_path, cycles=5)
+
+        with read_database(db_path) as connection:
+            host_id = get_test_host_id(connection)
+
+            assert get_active_alerts(connection) == [
+                original_alert
+            ]
+
+            assert len(
+                get_alert_history(connection, host_id)
+            ) == 1
+
+            assert len(
+                get_icmp_history(connection, host_id)
+            ) == 8
+
+
+# INT-11 — Automatic Alert Resolution
+
+def int11():
+    with temporary_database() as db_path:
+        simulate_monitoring(db_path, cycles=3)
+
+        for expected_count in (1, 2):
+            simulate_monitoring(db_path, rtt_avg=50.0)
+
+            with read_database(db_path) as connection:
+                host_id = get_test_host_id(connection)
+
+                state = get_alert_state(
+                    connection, host_id, "HIGH_LATENCY"
+                )
+
+                assert state["state"] == "FIRING"
+                assert state["recovery_count"] == expected_count
+                assert len(get_active_alerts(connection)) == 1
+
+        simulate_monitoring(db_path, rtt_avg=50.0)
+
+        with read_database(db_path) as connection:
+            host_id = get_test_host_id(connection)
+
+            state = get_alert_state(
+                connection, host_id, "HIGH_LATENCY"
+            )
+
+            assert state["state"] == "NORMAL"
+            assert state["failure_count"] == 0
+            assert state["recovery_count"] == 0
+            assert get_active_alerts(connection) == []
+
+            history = get_alert_history(connection, host_id)
+            statistics = get_icmp_history(connection, host_id)
+
+            assert len(history) == 1
+            assert len(statistics) == 6
+
+            assert history[0]["resolved_at"] == (
+                statistics[0]["timestamp"]
+            )
+
+
+# INT-12 — Alert Integration Rollback
+
+def int12():
+    with temporary_database() as db_path:
+        simulate_monitoring(db_path, cycles=2)
+
+        def failing_process_alerts(*args, **kwargs):
+            events = process_alerts(*args, **kwargs)
+
+            assert {
+                "alert_type": "HIGH_LATENCY",
+                "event": "TRIGGER"
+            } in events
+
+            raise RuntimeError("Simulated alert processing failure")
+
+        with patch(
+            "netwatch.persistence.process_alerts",
+            side_effect=failing_process_alerts
+        ):
+            try:
+                simulate_monitoring(db_path)
+
+            except RuntimeError as error:
+                assert str(error) == (
+                    "Simulated alert processing failure"
+                )
+            else:
+                raise AssertionError("Expected RuntimeError")
+
+        with read_database(db_path) as connection:
+            host_id = get_test_host_id(connection)
+
+            state = get_alert_state(
+                connection, host_id, "HIGH_LATENCY"
+            )
+
+            assert state["state"] == "PENDING"
+            assert state["failure_count"] == 2
+            assert state["recovery_count"] == 0
+
+            assert get_active_alerts(connection) == []
+            assert get_alert_history(connection, host_id) == []
+
+            assert len(
+                get_icmp_history(connection, host_id)
+            ) == 2
 # ============================================================
 # TEST RUNNER
 # ============================================================
@@ -328,7 +530,12 @@ TESTS = [
     (int04, "Empty Network Scan"),
     (int05, "Invalid Subnet"),
     (int06, "TCP Scan Persistence"),
-    (int07, "Transaction Rollback")
+    (int07, "Transaction Rollback"),
+    (int08, "Alert State Persistence"),
+    (int09, "Automatic Alert Trigger"),
+    (int10, "Alert Deduplication"),
+    (int11, "Automatic Alert Resolution"),
+    (int12, "Alert Integration Rollback"),
 ]
 
 

@@ -194,3 +194,83 @@ def get_tcp_scan_results(connection: sqlite3.Connection, scan_id: int) -> list[d
     finally:
         select_query.close()
     return results  
+
+def get_alert_state(connection: sqlite3.Connection, host_id: int, alert_type: str) -> dict | None:
+    select_query = connection.execute("SELECT host_id, alert_type, state, failure_count, recovery_count FROM alert_states WHERE host_id = ? AND alert_type = ?;", (host_id, alert_type ))
+    try:
+        row = select_query.fetchone()
+        if row is None:
+            return None
+        state = {
+                "host_id" : row[0],
+                "alert_type" : row[1],
+                "state": row[2],
+                "failure_count": row[3],
+                "recovery_count": row[4]
+            }
+    finally:
+        select_query.close()
+    return state
+
+def upsert_alert_state(connection: sqlite3.Connection, host_id: int, alert_type: str, state:str, failure_count: int, recovery_count: int) -> None:
+    upsert_query = connection.execute("INSERT INTO alert_states (host_id,alert_type,state,failure_count,recovery_count) VALUES (?, ?, ?, ?, ?) ON CONFLICT(host_id, alert_type) DO UPDATE SET state = excluded.state, failure_count = excluded.failure_count, recovery_count = excluded.recovery_count;", (host_id, alert_type, state, failure_count, recovery_count))
+    upsert_query.close()
+    return None
+
+def create_alert(connection: sqlite3.Connection, host_id: int, alert_type: str, severity: str, triggered_at:str)-> int:
+    insert_query = connection.execute("INSERT INTO alerts (host_id,alert_type,severity,triggered_at) VALUES (?, ?, ?, ?);", (host_id, alert_type, severity, triggered_at))
+    try:
+        res = insert_query.lastrowid
+        if res is None:
+            raise RuntimeError("Failed to retrieve alert ID after insertion")
+    finally:
+        insert_query.close()
+    return res
+
+def resolve_alert(connection: sqlite3.Connection, host_id:int, alert_type:str, resolved_at: str)->bool:
+    update_query = connection.execute("UPDATE alerts SET resolved_at = ? WHERE host_id = ? AND alert_type = ? AND resolved_at IS NULL;", (resolved_at, host_id, alert_type))
+    try:
+        res = update_query.rowcount
+        return res == 1
+    finally:
+        update_query.close()
+
+def get_active_alerts(connection: sqlite3.Connection) -> list[dict]:
+    select_query = connection.execute("SELECT id, host_id, alert_type, severity, triggered_at FROM alerts WHERE resolved_at IS NULL ORDER BY triggered_at DESC, id DESC;")
+    try:
+        fetch_results = select_query.fetchall()
+        alerts = [
+            {
+                "id" : row[0],
+                "host_id" : row[1],
+                "alert_type" : row[2],
+                "severity" : row[3],
+                "triggered_at": row[4]
+            }
+            for row in fetch_results
+        ]
+    finally:
+        select_query.close()
+    return alerts
+
+def get_alert_history(connection: sqlite3.Connection, host_id: int, limit: int = 100) -> list[dict]:
+    if limit <= 0:
+        raise ValueError("Limit must be greater than zero")
+    select_query = connection.execute("SELECT id, host_id, alert_type, severity, triggered_at, resolved_at FROM alerts WHERE host_id = ? ORDER BY triggered_at DESC, id DESC LIMIT ?;", (host_id, limit))
+    try:
+        fetch_results = select_query.fetchall()
+        alerts = [
+            {
+                "id" : row[0],
+                "host_id" : row[1],
+                "alert_type" : row[2],
+                "severity" : row[3],
+                "triggered_at": row[4],
+                "resolved_at": row[5]
+
+            }
+            for row in fetch_results
+        ]
+    finally:
+        select_query.close()
+    return alerts

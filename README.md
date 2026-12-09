@@ -1,7 +1,7 @@
 <h1 align="center">🌐 NetWatch</h1>
 
 <p align="center">
-  A concurrent Python network monitoring, discovery and service identification system with automatic local network detection and SQLite persistence.
+  A concurrent Python network monitoring, discovery and service identification system with automatic local network detection, SQLite persistence and threshold-based alerting.
 </p>
 
 <p align="center">
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Tests-102%20Passing-16A34A?style=for-the-badge" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-143%20Passing-16A34A?style=for-the-badge" alt="Tests">
   <img src="https://img.shields.io/badge/Speedup-49.03x-0891B2?style=for-the-badge" alt="Speedup">
   <img src="https://img.shields.io/badge/Status-In%20Development-F59E0B?style=for-the-badge" alt="Status">
 </p>
@@ -38,11 +38,12 @@ and TCP port scanning, achieving significant performance
 improvements through multithreading.
 
 NetWatch also detects the primary IPv4 network automatically and
-stores monitoring and scan results in SQLite for historical analysis.
+stores monitoring and scan results in SQLite for historical analysis. The
+persistent alert engine tracks connectivity anomalies and their recovery.
 
-> **Project Status:** Networking, modular architecture, data persistence
-> and automatic local network detection are complete. The alerting system
-> is the next development milestone; the REST API and dashboard are planned.
+> **Project Status:** Networking, modular architecture, data persistence,
+> automatic local network detection and the alerting system are complete.
+> The REST API is the next development milestone; the dashboard is planned.
 
 ## Features
 
@@ -93,12 +94,22 @@ stores monitoring and scan results in SQLite for historical analysis.
 
 ### Data Persistence
 
-- **SQLite Storage** — Stores hosts, ICMP measurements, network scans and TCP scan results.
+- **SQLite Storage** — Stores hosts, ICMP measurements, network scans, TCP scan results and alerts.
 - **Relational Schema** — Uses strict tables, primary and foreign keys, uniqueness and validation constraints.
 - **Historical Retrieval** — Retrieves monitoring and scan histories with deterministic ordering and configurable limits.
 - **Transactional Writes** — Groups related records in a transaction, with commit on success and rollback on failure.
 - **UTC Timestamps** — Records measurement and scan completion times in ISO 8601 format.
 - **Persistence Integration** — Provides reusable wrappers for monitoring, manual scans and automatic local discovery.
+
+### Alerting System
+
+- **Threshold-Based Alerting** — Evaluates latency, packet loss and ICMP reachability independently.
+- **Finite State Machine** — Manages NORMAL, PENDING and FIRING states.
+- **Configurable Thresholds** — Supports custom metric and consecutive-measurement thresholds at engine level.
+- **Deduplication and Flapping Prevention** — Requires consecutive measurements and prevents duplicate active alerts.
+- **Persistent State and History** — Stores counters and triggered/resolved alerts in SQLite.
+- **Atomic Processing** — Saves ICMP measurements and alert updates in the same transaction.
+- **Missing Measurements** — Treats unavailable RTT as unknown rather than healthy.
 
 ## Technologies
 
@@ -141,6 +152,7 @@ NetWatch/
 │   ├── services.py
 │   ├── interfaces.py
 │   ├── database.py
+│   ├── alerts.py
 │   └── persistence.py
 ├── data/
 │   └── schema.sql
@@ -149,6 +161,7 @@ NetWatch/
 ├── test_database.py
 ├── test_persistence.py
 ├── test_interfaces.py
+├── test_alerts.py
 ├── requirements.txt
 ├── benchmark_lab.py
 ├── README.md
@@ -167,7 +180,8 @@ NetWatch/
 | `services.py` | Port mapping, banner grabbing and service identification |
 | `interfaces.py` | Interface filtering, CIDR calculation and primary network detection |
 | `database.py` | SQLite initialization, persistence and historical queries |
-| `persistence.py` | Orchestration of networking, database writes and transactions |
+| `alerts.py` | Rule evaluation, state transitions and alert processing |
+| `persistence.py` | Orchestration of networking, alerts, database writes and transactions |
 | `main.py` | Centralized access to NetWatch functionalities |
 
 ### Module Dependencies
@@ -187,6 +201,7 @@ flowchart TD
         I["interfaces.py"]
         P["persistence.py"]
         DB["database.py"]
+        AL["alerts.py"]
 
         B --> D
         B --> E
@@ -200,6 +215,8 @@ flowchart TD
         P --> E
         P --> I
         P --> DB
+        P --> AL
+        AL --> DB
     end
 
     DB --> SQL[("SQLite")]
@@ -217,7 +234,7 @@ flowchart TD
     classDef core fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
 
     class A entry
-    class B,C,P orchestration
+    class B,C,P,AL orchestration
     class I core
     classDef storage fill:#D1FAE5,stroke:#059669,color:#065F46
     class DB,SQL storage
@@ -247,7 +264,7 @@ flowchart TD
 ## How It Works
 
 NetWatch provides reusable functions for network monitoring,
-host discovery, port scanning and service identification.
+host discovery, port scanning, service identification and persistent alerting.
 
 ### Network Discovery Flow
 
@@ -398,14 +415,20 @@ scans and database operations.
 
 ### Conceptual Database Design
 
-The following Entity-Relationship diagram represents
-the conceptual database design of NetWatch.
+The conceptual model includes host measurements, network discovery, TCP scans,
+current alert states and historical alerts. The previous static ER image is
+superseded by this editable diagram.
 
-<p align="center">
-  <img src="docs/diagrams/er-diagram.png"
-       alt="NetWatch Entity-Relationship Diagram"
-       width="850">
-</p>
+```mermaid
+erDiagram
+    HOSTS ||--o{ ICMP_STATISTICS : has
+    HOSTS ||--o{ NETWORK_SCAN_HOSTS : detected_in
+    NETWORK_SCANS ||--o{ NETWORK_SCAN_HOSTS : contains
+    HOSTS ||--o{ TCP_SCANS : has
+    TCP_SCANS ||--o{ TCP_RESULTS : produces
+    HOSTS ||--o{ ALERT_STATES : has
+    HOSTS ||--o{ ALERTS : generates
+```
 
 ### Entity Relationship Diagram
 
@@ -416,6 +439,8 @@ erDiagram
     NETWORK_SCANS ||--o{ NETWORK_SCAN_HOSTS : contains
     HOSTS ||--o{ TCP_SCANS : has
     TCP_SCANS ||--o{ TCP_RESULTS : produces
+    HOSTS ||--o{ ALERT_STATES : has
+    HOSTS ||--o{ ALERTS : generates
     HOSTS {
         INTEGER id PK
         TEXT ip_address UK
@@ -456,6 +481,21 @@ erDiagram
         TEXT status
         TEXT banner
     }
+    ALERT_STATES {
+        INTEGER host_id PK, FK
+        TEXT alert_type PK
+        TEXT state
+        INTEGER failure_count
+        INTEGER recovery_count
+    }
+    ALERTS {
+        INTEGER id PK
+        INTEGER host_id FK
+        TEXT alert_type
+        TEXT severity
+        TEXT triggered_at
+        TEXT resolved_at
+    }
 ```
 
 ### Storage Design
@@ -468,6 +508,8 @@ erDiagram
 | `network_scan_hosts` | Hosts detected in each scan and their RTT |
 | `tcp_scans` | TCP scan metadata associated with a host |
 | `tcp_results` | Individual port states and optional banners |
+| `alert_states` | Current state and consecutive counters per host and rule |
+| `alerts` | Historical alert activation and resolution timestamps |
 
 Packet loss and lost-packet counts are calculated during retrieval rather than
 stored redundantly. RTT values are in milliseconds; all RTT statistics are NULL
@@ -494,6 +536,91 @@ flowchart TD
 Network operations complete before the write transaction is opened. Lower-level
 write functions receive a connection; transaction ownership belongs to the
 caller. Persistence wrappers manage commit, rollback and connection closure.
+
+## Alerting Architecture
+
+### Alert Rules
+
+| Rule | Default condition | Severity |
+|:---|:---|:---|
+| `HIGH_LATENCY` | Average RTT > 100 ms | WARNING |
+| `HIGH_PACKET_LOSS` | Packet loss ≥ 25% | WARNING |
+| `HOST_UNREACHABLE` | Packet loss = 100% | CRITICAL |
+
+Rules are evaluated independently. Complete packet loss can trigger both
+packet-loss and reachability alerts. ICMP non-response does not prove that a
+host is offline. Missing RTT produces an unknown latency evaluation (`None`).
+
+### Alert Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> NORMAL
+    NORMAL --> NORMAL: Normal or unknown
+    NORMAL --> PENDING: First anomaly below threshold
+    NORMAL --> FIRING: Failure threshold is 1
+    PENDING --> PENDING: Anomaly below threshold
+    PENDING --> NORMAL: Normal or unknown
+    PENDING --> FIRING: Failure threshold reached
+    FIRING --> FIRING: Anomaly or unknown resets recovery
+    FIRING --> FIRING: Normal below recovery threshold
+    FIRING --> NORMAL: Recovery threshold reached
+```
+
+By default, three consecutive abnormal measurements trigger an alert and
+three consecutive normal measurements resolve it. Unknown measurements break
+consecutive sequences without resolving an active alert.
+
+| State | Failure count | Recovery count |
+|:---|:---|:---|
+| NORMAL | 0 | 0 |
+| PENDING | Positive | 0 |
+| FIRING | 0 | Non-negative |
+
+Counters reset upon activation and resolution. A `TRIGGER` event is generated
+when entering FIRING; a `RESOLVE` event is generated when returning from FIRING
+to NORMAL. Other transitions produce no event.
+
+### Persistent Alert Processing
+
+```mermaid
+flowchart TD
+    A["ICMP statistics"] --> B["Save measurement"]
+    B --> C["Evaluate alert rules"]
+    C --> D["Load state or initialize NORMAL"]
+    D --> E["Calculate next state"]
+    E --> F{"Transition event"}
+    F -->|TRIGGER| G["Create alert"]
+    F -->|RESOLVE| H["Resolve active alert"]
+    F -->|None| I["Upsert alert state"]
+    G --> I
+    H --> I
+    I --> J{"More rules?"}
+    J -->|Yes| D
+    J -->|No| K["Commit transaction"]
+    classDef engine fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
+    classDef storage fill:#D1FAE5,stroke:#059669,color:#065F46
+    classDef alert fill:#FEF3C7,stroke:#D97706,color:#92400E
+    class A,C,E engine
+    class B,D,I,K storage
+    class F,G,H alert
+```
+
+The `alert_states` table uses a composite primary key `(host_id, alert_type)`.
+The `alerts` table stores historical events, with `resolved_at IS NULL`
+representing an active alert. The partial unique index `unique_active_alert`
+prevents multiple active alerts for the same host and rule. Resolution
+preserves the historical record and permits later reactivation.
+
+`monitor_and_save()` saves measurements and processes all rules using the same
+connection and timestamp before committing. Any exception rolls back the
+transaction. A failed resolution raises an error rather than silently updating
+the state. Lower-level alert functions do not commit or roll back independently.
+
+Alert evaluation is performed when `monitor_and_save()` is called; a standalone
+background scheduler and external notifications are not yet implemented.
+Metric and state thresholds are configurable through the alert engine functions;
+the monitoring wrapper currently uses defaults.
 
 ## Performance Benchmark
 
@@ -558,15 +685,16 @@ of concurrent workers.
 
 ## Testing
 
-NetWatch currently includes **102 passing automated tests**, as reported in local development.
+NetWatch currently includes **143 passing automated tests**, as reported in local development.
 
 | Test Suite | File | Tests |
 |:---|:---|---:|
 | Networking | `test_netwatch.py` | 51 |
-| Database | `test_database.py` | 34 |
-| Persistence Integration | `test_persistence.py` | 7 |
+| Database | `test_database.py` | 48 |
+| Persistence Integration | `test_persistence.py` | 12 |
 | Network Interfaces | `test_interfaces.py` | 10 |
-| **Total** | | **102** |
+| Alert Engine | `test_alerts.py` | 22 |
+| **Total** | | **143** |
 
 Counts refer to named tests; some contain multiple data-driven cases.
 
@@ -588,6 +716,10 @@ Counts refer to named tests; some contain multiple data-driven cases.
 - Networking-to-database integration with temporary SQLite databases
 - Interface filtering, automatic subnet calculation and routing selection
 - Automatic discovery and persistence delegation
+- Alert rules, threshold boundaries and state transitions
+- Missing measurements, severity mapping and independent rules
+- Alert constraints, deduplication, recovery and reactivation
+- Persistent counters across connections and transactional rollback
 
 ### Testing Methodologies
 
@@ -657,9 +789,10 @@ python test_netwatch.py
 python test_database.py
 python test_persistence.py
 python test_interfaces.py
+python test_alerts.py
 ```
 
-Expected result: all 102 named tests pass. Automated tests mock network
+Expected result: all 143 named tests pass. Automated tests mock network
 operations and use temporary databases rather than the production database.
 
 ### Run Performance Benchmark
@@ -769,6 +902,35 @@ Other persistence entry points include `monitor_and_save(db_path, hostname)`,
 using `get_icmp_history`, `get_network_scan_hosts`, `get_tcp_scans` and
 `get_tcp_scan_results`.
 
+### Persistent Alert Monitoring
+
+```python
+from netwatch.database import (
+    initialize_database, get_connection, get_hosts,
+    get_active_alerts, get_alert_history
+)
+from netwatch.persistence import monitor_and_save
+
+DB_PATH = "data/netwatch.db"
+initialize_database(DB_PATH, "data/schema.sql")
+
+# Repeat for an authorized host to evaluate consecutive measurements.
+# monitor_and_save(DB_PATH, "192.168.1.1")
+
+connection = get_connection(DB_PATH)
+try:
+    print(get_active_alerts(connection))
+    for host in get_hosts(connection):
+        print(get_alert_history(connection, host["id"], limit=10))
+finally:
+    connection.close()
+```
+
+For an existing database, back it up with connections closed before rerunning
+`initialize_database()` with the updated schema. The new tables and index are
+created without deleting existing records; this is an additive schema update,
+not a general-purpose migration framework.
+
 ## Project Evolution
 
 ### Phase 01 — Networking Fundamentals
@@ -871,7 +1033,25 @@ and persistence.
 - Dependency management with `requirements.txt`
 - Mocked interface and discovery tests
 
+### Phase 08 — Alerting System
+
+Implementation of a persistent threshold-based alert engine integrated with
+ICMP monitoring and SQLite.
+
+**Main concepts explored:**
+
+- Finite State Machines (FSM) and alert lifecycle management
+- Threshold-based rule evaluation and severity mapping
+- Deduplication and flapping prevention
+- Pure functions and software orchestration
+- Composite keys and partial unique indexes
+- Transactional consistency and atomicity
+- Unit and integration testing
+
 ## Development Roadmap
+
+**Progress: 11 of 14 milestones completed (78.6%).** This measures completed
+milestones, not remaining development time.
 
 | Phase | Status |
 |:---|:---:|
@@ -885,9 +1065,9 @@ and persistence.
 | Software Architecture | ✅ Completed |
 | Database & Persistence | ✅ Completed |
 | Automatic Local Network Detection | ✅ Completed |
-| Alerting System | 🔜 Next |
-| REST API | ⏳ Planned |
-| Web Dashboard | ⏳ Planned |
+| Alerting System | ✅ Completed |
+| REST API (FastAPI) | 🔜 Next |
+| Web Dashboard (React) | ⏳ Planned |
 | Docker & CI/CD | ⏳ Planned |
 
 ## Future Architecture
@@ -922,7 +1102,7 @@ flowchart TD
     class H alert
 ```
 
-*Target architecture: networking engines and SQLite persistence are implemented; the alerting system, REST API and dashboard are planned.*
+*Target architecture: networking engines, SQLite persistence and alerting are implemented; the REST API, dashboard and deployment automation are planned.*
 
 ## Learning Objectives
 
@@ -936,6 +1116,7 @@ NetWatch is being developed to gain practical experience in:
 - Software Engineering
 - Relational Database Design and Persistence
 - Network Interface Detection and Routing
+- Finite State Machines and Persistent Alerting
 - Backend Development
 - Full-Stack Development
 - DevOps

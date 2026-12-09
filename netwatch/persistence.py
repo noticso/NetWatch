@@ -1,3 +1,5 @@
+from netwatch.alerts import process_alerts
+
 from .dns import resolve_hostname
 from .icmp import measure_statistics
 from .discovery import discover_hosts, get_subnet_hosts, scan_host
@@ -23,6 +25,7 @@ def monitor_and_save(db_path: str, hostname:str) -> dict | None:
     try: 
         host_id = upsert_host(connection, ip_address, hostname)
         save_icmp_statistics(connection, host_id, timestamp, stats)
+        process_alerts(connection, host_id, stats, timestamp)
         connection.commit()
     except Exception:
         connection.rollback()

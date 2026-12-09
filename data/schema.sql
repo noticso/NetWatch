@@ -55,4 +55,45 @@ CREATE TABLE IF NOT EXISTS "tcp_results" (
 	PRIMARY KEY("id"),
 	FOREIGN KEY("tcp_scan_id") REFERENCES "tcp_scans"("id")
 ) STRICT;
+CREATE TABLE IF NOT EXISTS "alert_states"(
+	"host_id" INTEGER NOT NULL,
+	"alert_type" TEXT NOT NULL CHECK("alert_type" IN ('HIGH_LATENCY', 'HIGH_PACKET_LOSS', 'HOST_UNREACHABLE')),
+	"state" TEXT NOT NULL CHECK("state" IN ('NORMAL', 'PENDING', 'FIRING')) DEFAULT 'NORMAL',
+	"failure_count" INTEGER NOT NULL CHECK("failure_count" >= 0) DEFAULT 0,
+	"recovery_count" INTEGER NOT NULL CHECK("recovery_count" >= 0) DEFAULT 0, 
+	PRIMARY KEY("host_id", "alert_type"),
+	FOREIGN KEY ("host_id") REFERENCES "hosts"("id"),
+	CHECK (
+		(
+			"state" = 'NORMAL'
+			AND "failure_count" = 0
+			AND "recovery_count" = 0
+		)
+		OR
+		(
+			"state" = 'PENDING'
+			AND "failure_count" > 0
+			AND "recovery_count" = 0
+		)
+		OR
+		(
+			"state" = 'FIRING'
+			AND "failure_count" = 0
+			AND "recovery_count" >= 0
+		)
+	)
+) STRICT;
+CREATE TABLE IF NOT EXISTS "alerts"(
+	"id" INTEGER NOT NULL,
+	"host_id" INTEGER NOT NULL,
+	"alert_type" TEXT NOT NULL CHECK("alert_type" IN ('HIGH_LATENCY', 'HIGH_PACKET_LOSS', 'HOST_UNREACHABLE')),
+	"severity" TEXT NOT NULL CHECK("severity" IN ('WARNING', 'CRITICAL')),
+	"triggered_at" TEXT NOT NULL,
+	"resolved_at" TEXT CHECK("resolved_at" IS NULL OR "resolved_at">= "triggered_at"),
+	FOREIGN KEY ("host_id") REFERENCES "hosts"("id"),
+	PRIMARY KEY("id")
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS "unique_active_alert"
+ON "alerts" ("host_id", "alert_type")
+WHERE "resolved_at" IS NULL;
 COMMIT;

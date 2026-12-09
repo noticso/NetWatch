@@ -1,0 +1,340 @@
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from netwatch.database import (
+    initialize_database,
+    get_connection,
+    get_hosts,
+    get_icmp_history,
+    get_network_scans,
+    get_network_scan_hosts,
+    get_tcp_scans,
+    get_tcp_scan_results
+)
+
+from netwatch.persistence import (
+    monitor_and_save,
+    discover_and_save,
+    scan_and_save
+)
+
+
+# ============================================================
+# CONSTANTS
+# ============================================================
+
+SCHEMA_PATH = Path(__file__).resolve().parent / "data" / "schema.sql"
+
+IP = "192.168.1.1"
+HOST = "router.local"
+SUBNET = "192.168.1.0/24"
+MODULE = "netwatch.persistence"
+
+STATISTICS = {
+    "packets_sent": 4,
+    "packets_received": 3,
+    "packets_lost": 1,
+    "packet_loss": 25.0,
+    "rtt_min": 10.0,
+    "rtt_max": 20.0,
+    "rtt_avg": 15.0
+}
+
+HOSTS = [
+    {"ip": IP, "rtt": 12.5},
+    {"ip": "192.168.1.5", "rtt": 20.0}
+]
+
+TCP_RESULTS = {
+    "host": IP,
+    "ports": [
+        {
+            "port": 22,
+            "status": "open",
+            "service": "SSH",
+            "banner": "SSH-2.0-OpenSSH"
+        },
+        {
+            "port": 80,
+            "status": "closed",
+            "service": None,
+            "banner": None
+        }
+    ]
+}
+
+
+# ============================================================
+# HELPERS
+# ============================================================
+
+@contextmanager
+def temporary_database():
+    with TemporaryDirectory() as directory:
+        db_path = str(Path(directory) / "test.db")
+        initialize_database(db_path, str(SCHEMA_PATH))
+        yield db_path
+
+
+@contextmanager
+def read_database(db_path):
+    connection = get_connection(db_path)
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+# ============================================================
+# INT-01 — ICMP Persistence
+# ============================================================
+
+def int01():
+    with temporary_database() as db_path:
+        with patch(f"{MODULE}.resolve_hostname", return_value=[IP]), \
+             patch(f"{MODULE}.measure_statistics", return_value=STATISTICS) as measure:
+
+            result = monitor_and_save(db_path, HOST)
+
+            measure.assert_called_once_with(IP)
+
+        assert result == STATISTICS, \
+            "Returned statistics must match measured statistics"
+
+        with read_database(db_path) as connection:
+            hosts = get_hosts(connection)
+
+            assert len(hosts) == 1, \
+                "Exactly one host must be saved"
+
+            assert hosts[0]["ip_address"] == IP, \
+                "Incorrect saved IP address"
+
+            assert hosts[0]["hostname"] == HOST, \
+                "Incorrect saved hostname"
+
+            history = get_icmp_history(connection, hosts[0]["id"])
+
+            assert len(history) == 1, \
+                "Exactly one ICMP measurement must be saved"
+
+            for key, value in STATISTICS.items():
+                assert history[0][key] == value, \
+                    f"Incorrect saved value for {key}"
+
+
+# ============================================================
+# INT-02 — Invalid Hostname
+# ============================================================
+
+def int02():
+    with temporary_database() as db_path:
+        with patch(f"{MODULE}.resolve_hostname", return_value=[]), \
+             patch(f"{MODULE}.measure_statistics") as measure, \
+             patch(f"{MODULE}.get_connection") as connect:
+
+            result = monitor_and_save(db_path, "invalid.local")
+
+            assert result is None, \
+                "Unresolved hostname must return None"
+
+            measure.assert_not_called()
+            connect.assert_not_called()
+
+        with read_database(db_path) as connection:
+            assert get_hosts(connection) == [], \
+                "No host must be saved after failed DNS resolution"
+
+
+# ============================================================
+# INT-03 — Network Scan Persistence
+# ============================================================
+
+def int03():
+    with temporary_database() as db_path:
+        with patch(f"{MODULE}.discover_hosts", return_value=HOSTS) as discover:
+            result = discover_and_save(db_path, SUBNET)
+
+            discover.assert_called_once_with(SUBNET, 1.0, 20)
+
+        assert result == HOSTS, \
+            "Returned hosts must match discovered hosts"
+
+        with read_database(db_path) as connection:
+            scans = get_network_scans(connection)
+
+            assert len(scans) == 1, \
+                "Exactly one network scan must be saved"
+
+            assert scans[0]["subnet"] == SUBNET, \
+                "Incorrect saved subnet"
+
+            assert scans[0]["timeout"] == 1.0, \
+                "Incorrect saved timeout"
+
+            assert scans[0]["max_workers"] == 20, \
+                "Incorrect saved worker count"
+
+            hosts = get_network_scan_hosts(connection, scans[0]["id"])
+
+            actual = [
+                {"ip": host["ip_address"], "rtt": host["rtt"]}
+                for host in hosts
+            ]
+
+            assert actual == HOSTS, \
+                "Saved hosts must match discovered hosts"
+
+
+# ============================================================
+# INT-04 — Empty Network Scan
+# ============================================================
+
+def int04():
+    with temporary_database() as db_path:
+        with patch(f"{MODULE}.discover_hosts", return_value=[]):
+            result = discover_and_save(db_path, SUBNET)
+
+        assert result == [], \
+            "Empty network scan must return an empty list"
+
+        with read_database(db_path) as connection:
+            scans = get_network_scans(connection)
+
+            assert len(scans) == 1, \
+                "Empty network scan must still be saved"
+
+            assert get_network_scan_hosts(connection, scans[0]["id"]) == [], \
+                "Empty network scan must not contain hosts"
+
+
+# ============================================================
+# INT-05 — Invalid Subnet
+# ============================================================
+
+def int05():
+    with temporary_database() as db_path:
+        with patch(f"{MODULE}.discover_hosts") as discover, \
+             patch(f"{MODULE}.get_connection") as connect:
+
+            for subnet in ("invalid", "192.168.999.0/24", "10.0.0.0/8"):
+                try:
+                    discover_and_save(db_path, subnet)
+
+                except ValueError as error:
+                    assert str(error) == "Invalid or unsupported subnet", \
+                        "Unexpected subnet validation message"
+
+                else:
+                    raise AssertionError(
+                        f"Invalid or unsupported subnet accepted: {subnet}"
+                    )
+
+            discover.assert_not_called()
+            connect.assert_not_called()
+
+        with read_database(db_path) as connection:
+            assert get_network_scans(connection) == [], \
+                "Invalid network scans must not be saved"
+
+
+# ============================================================
+# INT-06 — TCP Scan Persistence
+# ============================================================
+
+def int06():
+    with temporary_database() as db_path:
+        with patch(f"{MODULE}.scan_host", return_value=TCP_RESULTS) as scan:
+            result = scan_and_save(db_path, IP, [22, 80])
+
+            scan.assert_called_once_with(IP, [22, 80], 2.0)
+
+        assert result == TCP_RESULTS, \
+            "Returned TCP results must match scan results"
+
+        with read_database(db_path) as connection:
+            hosts = get_hosts(connection)
+
+            assert len(hosts) == 1, \
+                "Exactly one host must be saved"
+
+            assert hosts[0]["ip_address"] == IP, \
+                "Incorrect saved TCP host"
+
+            scans = get_tcp_scans(connection, hosts[0]["id"])
+
+            assert len(scans) == 1, \
+                "Exactly one TCP scan must be saved"
+
+            assert scans[0]["timeout"] == 2.0, \
+                "Incorrect saved TCP timeout"
+
+            results = get_tcp_scan_results(connection, scans[0]["id"])
+
+            actual = [
+                (result["port"], result["status"], result["banner"])
+                for result in results
+            ]
+
+            expected = [
+                (result["port"], result["status"], result["banner"])
+                for result in TCP_RESULTS["ports"]
+            ]
+
+            assert actual == expected, \
+                "Saved TCP results must match scanned ports"
+
+
+# ============================================================
+# INT-07 — Transaction Rollback
+# ============================================================
+
+def int07():
+    with temporary_database() as db_path:
+        with patch(f"{MODULE}.resolve_hostname", return_value=[IP]), \
+             patch(f"{MODULE}.measure_statistics", return_value=STATISTICS), \
+             patch(
+                 f"{MODULE}.save_icmp_statistics",
+                 side_effect=RuntimeError("Simulated database error")
+             ):
+
+            try:
+                monitor_and_save(db_path, HOST)
+
+            except RuntimeError as error:
+                assert str(error) == "Simulated database error", \
+                    "Original exception must be propagated"
+
+            else:
+                raise AssertionError(
+                    "Persistence failure must propagate an exception"
+                )
+
+        with read_database(db_path) as connection:
+            assert get_hosts(connection) == [], \
+                "Failed transaction must remove the inserted host"
+
+
+# ============================================================
+# TEST RUNNER
+# ============================================================
+
+TESTS = [
+    (int01, "ICMP Persistence"),
+    (int02, "Invalid Hostname"),
+    (int03, "Network Scan Persistence"),
+    (int04, "Empty Network Scan"),
+    (int05, "Invalid Subnet"),
+    (int06, "TCP Scan Persistence"),
+    (int07, "Transaction Rollback")
+]
+
+
+if __name__ == "__main__":
+    for index, (test, name) in enumerate(TESTS, start=1):
+        test()
+        print(f"Test INT-{index:02d} {name} - PASSED")
+
+    print(f"\nAll {len(TESTS)} integration tests passed.")

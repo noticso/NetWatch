@@ -1,0 +1,58 @@
+PRAGMA foreign_keys = ON;
+BEGIN TRANSACTION;
+CREATE TABLE IF NOT EXISTS "hosts" (
+	"id"	INTEGER,
+	"ip_address"	TEXT NOT NULL UNIQUE,
+	"hostname"	TEXT,
+	PRIMARY KEY("id")
+) STRICT;
+CREATE TABLE IF NOT EXISTS "icmp_statistics" (
+	"id"	INTEGER,
+	"host_id"	INTEGER NOT NULL,
+	"timestamp"	TEXT NOT NULL,
+	"packets_sent"	INTEGER NOT NULL CHECK("packets_sent" > 0),
+	"packets_received"	INTEGER NOT NULL CHECK("packets_received" >= 0),
+	"rtt_min"	REAL CHECK("rtt_min" >= 0),
+	"rtt_max"	REAL CHECK("rtt_max" >= 0),
+	"rtt_avg"	REAL CHECK("rtt_avg" >= 0),
+	PRIMARY KEY("id"),
+	FOREIGN KEY("host_id") REFERENCES "hosts"("id"),
+	CHECK("packets_received" <= "packets_sent"),
+	CHECK("rtt_min" <= "rtt_avg"),
+	CHECK("rtt_avg" <= "rtt_max"),
+	CHECK(("packets_received" = 0 AND ("rtt_min" IS NULL AND "rtt_max" IS NULL AND "rtt_avg" IS NULL)) OR ("packets_received" > 0 AND ("rtt_min" IS NOT NULL AND "rtt_max" IS NOT NULL AND "rtt_avg" IS NOT NULL)))
+) STRICT;
+CREATE TABLE IF NOT EXISTS "network_scans" (
+	"id"	INTEGER,
+	"timestamp"	TEXT NOT NULL,
+	"subnet"	TEXT NOT NULL,
+	"max_workers"	INTEGER NOT NULL CHECK("max_workers" > 0),
+	"timeout"	REAL NOT NULL CHECK("timeout" > 0),
+	PRIMARY KEY("id")
+) STRICT;
+CREATE TABLE IF NOT EXISTS "network_scan_hosts" (
+	"network_scan_id"	INTEGER NOT NULL,
+	"host_id"	INTEGER NOT NULL,
+	"rtt"	REAL NOT NULL CHECK("rtt" >= 0),
+	PRIMARY KEY("network_scan_id","host_id"),
+	FOREIGN KEY("host_id") REFERENCES "hosts"("id"),
+	FOREIGN KEY("network_scan_id") REFERENCES "network_scans"("id")
+) STRICT;
+CREATE TABLE IF NOT EXISTS "tcp_scans" (
+	"id"	INTEGER,
+	"host_id"	INTEGER NOT NULL,
+	"timestamp"	TEXT NOT NULL,
+	"timeout"	REAL NOT NULL CHECK("timeout" > 0),
+	PRIMARY KEY("id"),
+	FOREIGN KEY("host_id") REFERENCES "hosts"("id")
+) STRICT;
+CREATE TABLE IF NOT EXISTS "tcp_results" (
+	"id"	INTEGER,
+	"tcp_scan_id"	INTEGER NOT NULL,
+	"port"	INTEGER NOT NULL CHECK("port" >= 1 AND "port" <= 65535),
+	"status"	TEXT NOT NULL CHECK("status" IN ('open', 'closed', 'timeout', 'unknown')),
+	"banner"	TEXT CHECK("status" = 'open' OR "banner" IS NULL),
+	PRIMARY KEY("id"),
+	FOREIGN KEY("tcp_scan_id") REFERENCES "tcp_scans"("id")
+) STRICT;
+COMMIT;

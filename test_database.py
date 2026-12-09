@@ -1,0 +1,688 @@
+import sqlite3
+from contextlib import contextmanager, closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from netwatch.database import (
+    get_connection, 
+    initialize_database, 
+    upsert_host,
+    save_icmp_statistics, 
+    save_network_scan,
+    save_tcp_scan, 
+    get_utc_timestamp,
+    get_hosts,
+    get_icmp_history,
+    get_network_scans,
+    get_network_scan_hosts,
+    get_tcp_scans,
+    get_tcp_scan_results,
+)
+
+SCHEMA = str(Path(__file__).resolve().parent / "data" / "schema.sql")
+TABLES = {"hosts", "icmp_statistics", "network_scans", "network_scan_hosts",
+          "tcp_scans", "tcp_results"}
+IP, HOST = "192.168.1.10", "Test-Host"
+STAMP = "2026-12-09T16:30:00.000Z"
+SUBNET, WORKERS, TIMEOUT = "192.168.1.0/24", 20, 1.0
+HOSTS = [{"ip": ip, "rtt": rtt} for ip, rtt in [
+    ("192.168.1.1", 10.5), ("192.168.1.5", 15.2), ("192.168.1.8", 12.8)]]
+
+
+@contextmanager
+def temporary_path():
+    with TemporaryDirectory() as directory:
+        yield str(Path(directory) / "test.db")
+
+
+@contextmanager
+def test_db():
+    with temporary_path() as path:
+        initialize_database(path, SCHEMA)
+        with closing(get_connection(path)) as connection:
+            yield connection
+
+
+def one(connection, sql, params=()):
+    with closing(connection.execute(sql, params)) as cursor:
+        return cursor.fetchone()
+
+
+def rows(connection, sql, params=()):
+    with closing(connection.execute(sql, params)) as cursor:
+        return cursor.fetchall()
+
+
+def table_names(connection):
+    return {row[0] for row in rows(connection, "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
+
+
+def count(connection, table):
+    if table not in TABLES:
+        raise ValueError(f"Unknown table: {table}")
+    return one(connection, f'SELECT COUNT(*) FROM "{table}"')[0]
+
+
+def check_counts(connection, expected):
+    for table, value in expected.items():
+        assert count(connection, table) == value, f"Unexpected record count in {table}"
+
+
+def host_row(connection, ip):
+    return one(connection, "SELECT id, ip_address, hostname FROM hosts WHERE ip_address = ?", (ip,))
+
+
+def positive_id(value, message):
+    assert type(value) is int and value > 0, message
+
+
+@contextmanager
+def integrity_error(expected, case):
+    try:
+        yield
+    except sqlite3.IntegrityError as error:
+        assert error.sqlite_errorname == expected, f"Unexpected constraint violation: {case} ({error})"
+    else:
+        raise AssertionError(f"Invalid data must be rejected: {case}")
+
+
+def statistics(received=3, minimum=10.0, maximum=20.0, average=15.0):
+    return dict(packets_sent=4, packets_received=received, packets_lost=4-received,
+                packet_loss=(4-received)*25.0, rtt_min=minimum, rtt_max=maximum, rtt_avg=average)
+
+
+def icmp_row(connection, measurement_id):
+    return one(connection, "SELECT id, host_id, timestamp, packets_sent, packets_received, "
+               "rtt_min, rtt_max, rtt_avg FROM icmp_statistics WHERE id = ?", (measurement_id,))
+
+
+def scan(connection, hosts, workers=WORKERS, timeout=TIMEOUT, timestamp=STAMP):
+    return save_network_scan(connection, timestamp, SUBNET, workers, timeout, hosts)
+
+def tcp_scan(connection, ports, timeout=TIMEOUT, timestamp=STAMP):
+    return save_tcp_scan(
+        connection,
+        timestamp,
+        timeout,
+        {"host": IP, "ports": ports}
+    )
+
+
+def tcp_results(connection, scan_id):
+    return rows(
+        connection,
+        "SELECT port, status, banner FROM tcp_results "
+        "WHERE tcp_scan_id = ? ORDER BY id",
+        (scan_id,)
+    )
+
+
+TCP_PORTS = [
+    {"port": 22, "status": "open", "service": "SSH", "banner": "SSH-2.0-OpenSSH"},
+    {"port": 80, "status": "closed", "service": None, "banner": None},
+    {"port": 443, "status": "timeout", "service": None, "banner": None}
+]
+
+def db01():
+    with closing(get_connection(":memory:")) as connection:
+        assert isinstance(connection, sqlite3.Connection), "Expected an instance of sqlite3.Connection"
+
+
+def db02():
+    with closing(get_connection(":memory:")) as connection:
+        assert one(connection, "PRAGMA foreign_keys") == (1,), "Foreign key enforcement must be enabled"
+
+
+def db03():
+    with test_db() as connection:
+        assert table_names(connection) == TABLES, "Database initialization must create all six expected tables"
+
+
+def db04():
+    with temporary_path() as path:
+        initialize_database(path, SCHEMA)
+        with closing(get_connection(path)) as connection:
+            with closing(connection.execute("INSERT INTO hosts (ip_address, hostname) VALUES (?, ?)",
+                                            ("192.168.1.1", "Test Host"))):
+                connection.commit()
+        initialize_database(path, SCHEMA)
+        with closing(get_connection(path)) as connection:
+            assert table_names(connection) == TABLES, "Repeated initialization must preserve the database schema"
+            assert one(connection, "SELECT ip_address, hostname FROM hosts WHERE ip_address = ?",
+                       ("192.168.1.1",)) == ("192.168.1.1", "Test Host"), "Repeated initialization must preserve existing data"
+
+
+def db05():
+    with test_db() as connection:
+        actual = dict(rows(connection, "SELECT name, strict FROM pragma_table_list WHERE schema = 'main' "
+                           "AND type = 'table' AND name NOT LIKE 'sqlite_%'"))
+        assert actual == dict.fromkeys(TABLES, 1), "All six database tables must use STRICT mode"
+
+
+def db06():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+        positive_id(host_id, "Host ID must be a positive integer")
+        assert host_row(connection, IP) == (host_id, IP, HOST), "Inserted host must match the expected data"
+
+
+def db07():
+    with test_db() as connection:
+        original = upsert_host(connection, IP, HOST)
+        updated = upsert_host(connection, IP, "Updated-Host")
+        assert original == updated, "Host ID must remain unchanged after update"
+        assert host_row(connection, IP) == (original, IP, "Updated-Host"), "Host data must match the updated values"
+        assert count(connection, "hosts") == 1, "Host update must not create duplicate records"
+
+
+def db08():
+    with test_db() as connection:
+        original = upsert_host(connection, IP, HOST)
+        updated = upsert_host(connection, IP, None)
+        assert original == updated, "Host ID must remain unchanged when hostname is None"
+        assert host_row(connection, IP) == (original, IP, HOST), "Existing hostname must be preserved when the new hostname is None"
+        assert count(connection, "hosts") == 1, "Hostname preservation must not create duplicate records"
+
+
+def db09():
+    with test_db() as connection:
+        ip = "192.168.1.20"
+        host_id = upsert_host(connection, ip)
+        positive_id(host_id, "Host ID must be a positive integer")
+        assert host_row(connection, ip) == (host_id, ip, None), "Host must be inserted with a NULL hostname"
+
+
+def db10():
+    with test_db() as connection:
+        upsert_host(connection, "192.168.1.30", "Rollback-Host")
+        assert connection.in_transaction, "Host insertion must leave the transaction open"
+        connection.rollback()
+        assert count(connection, "hosts") == 0, "Rollback must undo the host insertion"
+
+
+def db11():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+        measurement = save_icmp_statistics(connection, host_id, STAMP, statistics(3, 12.5, 18.2, 15.3))
+        positive_id(measurement, "ICMP statistics ID must be a positive integer")
+        assert icmp_row(connection, measurement) == (measurement, host_id, STAMP, 4, 3, 12.5, 18.2, 15.3), "Inserted ICMP statistics must match the expected data"
+
+
+def db12():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+        timestamp = get_utc_timestamp()
+        measurement = save_icmp_statistics(connection, host_id, timestamp, statistics(0, None, None, None))
+        assert icmp_row(connection, measurement) == (measurement, host_id, timestamp, 4, 0, None, None, None), "ICMP statistics with total packet loss must preserve NULL RTT values"
+
+
+def db13():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP)
+        first = save_icmp_statistics(connection, host_id, STAMP, statistics(4))
+        second = save_icmp_statistics(connection, host_id, "2026-12-09T16:35:00.000Z", statistics(4))
+        assert first != second, "Each ICMP measurement must have a unique ID"
+        actual = {row[0] for row in rows(connection, "SELECT id FROM icmp_statistics WHERE host_id = ?", (host_id,))}
+        assert actual == {first, second}, "Both ICMP measurements must be preserved"
+
+
+def db14():
+    with test_db() as connection:
+        with integrity_error("SQLITE_CONSTRAINT_FOREIGNKEY", "Invalid host ID"):
+            save_icmp_statistics(connection, 999, get_utc_timestamp(), statistics(4))
+
+
+def db15():
+    cases = [
+        ("Zero packets sent", {"packets_sent": 0}),
+        ("Negative packets received", {"packets_received": -1}),
+        ("Received exceeds sent", {"packets_received": 5}),
+        ("Negative RTT", {"rtt_min": -1.0}),
+        ("Invalid RTT ordering", {"rtt_avg": 30.0}),
+        ("RTT with total packet loss", {"packets_received": 0}),
+        ("Missing RTT with received packets", {"rtt_min": None}),
+    ]
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP)
+        for name, changes in cases:
+            with integrity_error("SQLITE_CONSTRAINT_CHECK", name):
+                save_icmp_statistics(connection, host_id, get_utc_timestamp(), {**statistics(), **changes})
+        assert count(connection, "icmp_statistics") == 0, "Invalid measurements must not be stored"
+
+
+def db16():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP)
+        connection.commit()
+        save_icmp_statistics(connection, host_id, get_utc_timestamp(), statistics(4))
+        assert connection.in_transaction, "ICMP insertion must leave the transaction open"
+        connection.rollback()
+        assert count(connection, "icmp_statistics") == 0, "Rollback must undo the ICMP statistics insertion"
+        assert one(connection, "SELECT id FROM hosts WHERE id = ?", (host_id,)) == (host_id,), "Rollback must preserve previously committed hosts"
+
+
+def db17():
+    with test_db() as connection:
+        scan_id = scan(connection, HOSTS)
+        positive_id(scan_id, "Network scan ID must be a positive integer")
+        actual = one(connection, "SELECT id, timestamp, subnet, max_workers, timeout FROM network_scans WHERE id = ?", (scan_id,))
+        assert actual == (scan_id, STAMP, SUBNET, WORKERS, TIMEOUT), "Network scan must match the expected data"
+        actual_hosts = set(rows(connection, "SELECT hosts.ip_address, network_scan_hosts.rtt FROM network_scan_hosts "
+                                "JOIN hosts ON hosts.id = network_scan_hosts.host_id WHERE network_scan_id = ?", (scan_id,)))
+        assert actual_hosts == {(host["ip"], host["rtt"]) for host in HOSTS}, "All discovered hosts must be associated with the network scan"
+
+
+def db18():
+    with test_db() as connection:
+        scan_id = scan(connection, [], timestamp=get_utc_timestamp())
+        positive_id(scan_id, "Empty network scan must return a valid ID")
+        assert one(connection, "SELECT id FROM network_scans WHERE id = ?", (scan_id,)) == (scan_id,), "Empty network scan must be stored"
+        check_counts(connection, {"hosts": 0, "network_scan_hosts": 0})
+
+
+def db19():
+    first_hosts = [{"ip": "192.168.1.1", "rtt": 10.0}, {"ip": "192.168.1.5", "rtt": 15.0}]
+    second_hosts = [{"ip": "192.168.1.1", "rtt": 12.0}, {"ip": "192.168.1.8", "rtt": 20.0}]
+    with test_db() as connection:
+        first = scan(connection, first_hosts, timestamp=get_utc_timestamp())
+        second = scan(connection, second_hosts, timestamp=get_utc_timestamp())
+        assert first != second, "Each network scan must have a unique ID"
+        check_counts(connection, {"network_scans": 2, "hosts": 3, "network_scan_hosts": 4})
+        actual = set(rows(connection, "SELECT network_scan_id, hosts.ip_address, rtt FROM network_scan_hosts "
+                          "JOIN hosts ON hosts.id = network_scan_hosts.host_id"))
+        expected = {(first, "192.168.1.1", 10.0), (first, "192.168.1.5", 15.0),
+                    (second, "192.168.1.1", 12.0), (second, "192.168.1.8", 20.0)}
+        assert actual == expected, "Each scan must preserve its own host measurements"
+
+
+def db20():
+    cases = [
+        ("Invalid max workers", 0, 1.0, [], "SQLITE_CONSTRAINT_CHECK"),
+        ("Invalid timeout", 20, 0.0, [], "SQLITE_CONSTRAINT_CHECK"),
+        ("Negative RTT", 20, 1.0, [{"ip": "192.168.1.1", "rtt": -5.0}], "SQLITE_CONSTRAINT_CHECK"),
+        ("Duplicate host association", 20, 1.0, [{"ip": "192.168.1.1", "rtt": 10.0},
+                                                {"ip": "192.168.1.1", "rtt": 15.0}], "SQLITE_CONSTRAINT_PRIMARYKEY"),
+    ]
+    with test_db() as connection:
+        for name, workers, timeout, hosts, error in cases:
+            try:
+                with integrity_error(error, name):
+                    scan(connection, hosts, workers, timeout, get_utc_timestamp())
+            finally:
+                connection.rollback()
+            check_counts(connection, {"network_scans": 0, "hosts": 0, "network_scan_hosts": 0})
+
+
+def db21():
+    with test_db() as connection:
+        host_id = upsert_host(connection, "192.168.1.1", "Router")
+        connection.commit()
+        scan(connection, HOSTS, timestamp=get_utc_timestamp())
+        assert connection.in_transaction, "Network scan insertion must leave the transaction open"
+        connection.rollback()
+        check_counts(connection, {"network_scans": 0, "network_scan_hosts": 0, "hosts": 1})
+        assert one(connection, "SELECT id, ip_address, hostname FROM hosts") == (host_id, "192.168.1.1", "Router"), "Rollback must preserve previously committed hosts"
+def db22():
+    with test_db() as connection:
+        scan_id = tcp_scan(connection, TCP_PORTS)
+        positive_id(scan_id, "TCP scan ID must be a positive integer")
+
+        host = host_row(connection, IP)
+        assert host is not None, "TCP scan must create its host"
+
+        actual = one(
+            connection,
+            "SELECT id, host_id, timestamp, timeout "
+            "FROM tcp_scans WHERE id = ?",
+            (scan_id,)
+        )
+
+        assert actual == (scan_id, host[0], STAMP, TIMEOUT), \
+            "TCP scan must match the expected data"
+
+        expected = [
+            (p["port"], p["status"], p["banner"]) for p in TCP_PORTS
+        ]
+
+        assert tcp_results(connection, scan_id) == expected, \
+            "TCP results must match the expected data"
+
+        check_counts(connection, {
+            "hosts": 1, "tcp_scans": 1, "tcp_results": 3
+        })
+
+
+def db23():
+    with test_db() as connection:
+        scan_id = tcp_scan(connection, [])
+        positive_id(scan_id, "Empty TCP scan must return a valid ID")
+
+        assert tcp_results(connection, scan_id) == [], \
+            "Empty TCP scan must not create port results"
+
+        check_counts(connection, {
+            "hosts": 1, "tcp_scans": 1, "tcp_results": 0
+        })
+
+
+def db24():
+    with test_db() as connection:
+        first_id = tcp_scan(connection, TCP_PORTS)
+        second_id = tcp_scan(connection, [
+            {"port": 22, "status": "closed", "service": None, "banner": None}
+        ], timestamp="2026-12-09T16:35:00.000Z")
+
+        assert first_id != second_id, \
+            "Each TCP scan must have a unique ID"
+
+        check_counts(connection, {
+            "hosts": 1, "tcp_scans": 2, "tcp_results": 4
+        })
+
+        assert tcp_results(connection, first_id) == [
+            (p["port"], p["status"], p["banner"]) for p in TCP_PORTS
+        ], "Previous TCP scan results must be preserved"
+
+        assert tcp_results(connection, second_id) == [
+            (22, "closed", None)
+        ], "New TCP scan results must be stored separately"
+
+
+def db25():
+    cases = [
+        ("Invalid timeout", 0.0, {}),
+        ("Port below minimum", TIMEOUT, {"port": 0}),
+        ("Port above maximum", TIMEOUT, {"port": 65536}),
+        ("Invalid status", TIMEOUT, {"status": "invalid"}),
+        ("Banner on closed port", TIMEOUT, {"status": "closed"}),
+        ("Banner on timeout port", TIMEOUT, {"status": "timeout"}),
+    ]
+
+    with test_db() as connection:
+        for name, timeout, changes in cases:
+            ports = [{**TCP_PORTS[0], **changes}]
+
+            try:
+                with integrity_error("SQLITE_CONSTRAINT_CHECK", name):
+                    tcp_scan(connection, ports, timeout)
+            finally:
+                connection.rollback()
+
+            check_counts(connection, {
+                "hosts": 0, "tcp_scans": 0, "tcp_results": 0
+            })
+
+
+def db26():
+    ports = [
+        {"port": 22, "status": "open", "service": "SSH", "banner": None},
+        {"port": 22, "status": "closed", "service": None, "banner": None}
+    ]
+
+    with test_db() as connection:
+        scan_id = tcp_scan(connection, ports)
+
+        assert tcp_results(connection, scan_id) == [
+            (22, "open", None),
+            (22, "closed", None)
+        ], "Duplicate port measurements must be preserved"
+
+        assert count(connection, "tcp_results") == 2, \
+            "Repeated ports must produce separate records"
+
+
+def db27():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+        connection.commit()
+
+        tcp_scan(connection, TCP_PORTS)
+
+        assert connection.in_transaction, \
+            "TCP scan insertion must leave the transaction open"
+
+        connection.rollback()
+
+        check_counts(connection, {
+            "hosts": 1, "tcp_scans": 0, "tcp_results": 0
+        })
+
+        assert host_row(connection, IP) == (host_id, IP, HOST), \
+            "Rollback must preserve previously committed hosts"
+def db28():
+    with test_db() as connection:
+        assert get_hosts(connection) == [], \
+            "Empty database must return an empty host list"
+
+        first_id = upsert_host(connection, "192.168.1.1", "Router")
+        second_id = upsert_host(connection, "192.168.1.5")
+
+        expected = [
+            {"id": first_id, "ip_address": "192.168.1.1", "hostname": "Router"},
+            {"id": second_id, "ip_address": "192.168.1.5", "hostname": None}
+        ]
+
+        assert get_hosts(connection) == expected, \
+            "Retrieved hosts must match the expected data"
+def db29():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+        other_id = upsert_host(connection, "192.168.1.50")
+
+        data = {
+            "packets_sent": 4,
+            "packets_received": 3,
+            "packets_lost": 1,
+            "packet_loss": 25.0,
+            "rtt_min": 10.0,
+            "rtt_max": 20.0,
+            "rtt_avg": 15.0
+        }
+
+        assert get_icmp_history(connection, host_id) == [], \
+            "Host without measurements must return an empty history"
+
+        first_id = save_icmp_statistics(
+            connection, host_id, STAMP, data
+        )
+
+        second_id = save_icmp_statistics(
+            connection, host_id, STAMP, data
+        )
+
+        save_icmp_statistics(
+            connection, other_id, STAMP, data
+        )
+
+        expected = [
+            {
+                "id": measurement_id,
+                "host_id": host_id,
+                "timestamp": STAMP,
+                **data
+            }
+            for measurement_id in (second_id, first_id)
+        ]
+
+        assert get_icmp_history(connection, host_id) == expected, \
+            "ICMP history must preserve ordering and calculate derived values"
+
+        assert get_icmp_history(connection, host_id, 1) == expected[:1], \
+            "ICMP history must respect the requested limit"
+def db30():
+    with test_db() as connection:
+        subnet = "192.168.1.0/24"
+
+        assert get_network_scans(connection) == [], \
+            "Empty database must return an empty network scan history"
+
+        first_id = save_network_scan(
+            connection, STAMP, subnet, 20, TIMEOUT, []
+        )
+
+        second_id = save_network_scan(
+            connection, STAMP, subnet, 50, TIMEOUT, []
+        )
+
+        expected = [
+            {
+                "id": scan_id,
+                "timestamp": STAMP,
+                "subnet": subnet,
+                "max_workers": workers,
+                "timeout": TIMEOUT
+            }
+            for scan_id, workers in [(second_id, 50), (first_id, 20)]
+        ]
+
+        assert get_network_scans(connection) == expected, \
+            "Network scan history must match the expected data"
+
+        assert get_network_scans(connection, 1) == expected[:1], \
+            "Network scan history must respect the requested limit"
+
+def db31():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        scan_id = save_network_scan(
+            connection, STAMP, "192.168.1.0/24", 20, TIMEOUT,
+            [{"ip": IP, "rtt": 12.5}]
+        )
+
+        other_scan_id = save_network_scan(
+            connection, STAMP, "192.168.1.0/24", 20, TIMEOUT,
+            [{"ip": "192.168.1.50", "rtt": 20.0}]
+        )
+
+        expected = [{
+            "host_id": host_id,
+            "ip_address": IP,
+            "hostname": HOST,
+            "rtt": 12.5
+        }]
+
+        assert get_network_scan_hosts(connection, scan_id) == expected, \
+            "Retrieved hosts must belong to the requested network scan"
+
+        assert get_network_scan_hosts(connection, other_scan_id + 1) == [], \
+            "Unknown network scan must return an empty host list"
+
+def db32():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        assert get_tcp_scans(connection, host_id) == [], \
+            "Host without TCP scans must return an empty history"
+
+        first_id = tcp_scan(connection, TCP_PORTS)
+        second_id = tcp_scan(connection, [])
+
+        save_tcp_scan(
+            connection, STAMP, TIMEOUT,
+            {"host": "192.168.1.50", "ports": []}
+        )
+
+        expected = [
+            {
+                "id": scan_id,
+                "host_id": host_id,
+                "timestamp": STAMP,
+                "timeout": TIMEOUT
+            }
+            for scan_id in (second_id, first_id)
+        ]
+
+        assert get_tcp_scans(connection, host_id) == expected, \
+            "TCP scan history must match the expected data"
+
+        assert get_tcp_scans(connection, host_id, 1) == expected[:1], \
+            "TCP scan history must respect the requested limit"
+
+def db33():
+    with test_db() as connection:
+        scan_id = tcp_scan(connection, TCP_PORTS)
+        empty_scan_id = tcp_scan(connection, [])
+
+        actual = get_tcp_scan_results(connection, scan_id)
+
+        assert len(actual) == len(TCP_PORTS), \
+            "All TCP port results must be retrieved"
+
+        result_ids = [result["id"] for result in actual]
+
+        assert result_ids == sorted(set(result_ids)), \
+            "TCP result IDs must be unique and ordered"
+
+        expected = [
+            {
+                "id": result_id,
+                "tcp_scan_id": scan_id,
+                "port": port["port"],
+                "status": port["status"],
+                "banner": port["banner"]
+            }
+            for result_id, port in zip(result_ids, TCP_PORTS)
+        ]
+
+        assert actual == expected, \
+            "Retrieved TCP results must match the expected data"
+
+        assert get_tcp_scan_results(connection, empty_scan_id) == [], \
+            "Empty TCP scan must return an empty result list"
+
+def db34():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP)
+
+        cases = [
+            (get_icmp_history, (connection, host_id)),
+            (get_network_scans, (connection,)),
+            (get_tcp_scans, (connection, host_id))
+        ]
+
+        for function, args in cases:
+            for limit in (0, -1):
+                try:
+                    function(*args, limit=limit)
+
+                except ValueError as error:
+                    assert str(error) == "Limit must be greater than zero", \
+                        "Unexpected limit validation message"
+
+                else:
+                    raise AssertionError(
+                        f"{function.__name__} must reject invalid limits"
+                    )
+TESTS = [
+    (db01, "Connection Creation"), (db02, "Foreign Key Enforcement"),
+    (db03, "Database Initialization"), (db04, "Database Initialization Idempotency"),
+    (db05, "STRICT Table Enforcement"), (db06, "Host Insertion"),
+    (db07, "Host Update"), (db08, "Hostname Preservation"),
+    (db09, "Host Insertion Without Hostname"), (db10, "Transaction Rollback"),
+    (db11, "ICMP Statistics Insertion"), (db12, "ICMP Total Packet Loss"),
+    (db13, "Multiple ICMP Measurements"), (db14, "Invalid Host Foreign Key"),
+    (db15, "Invalid ICMP Statistics"), (db16, "ICMP Transaction Rollback"),
+    (db17, "Network Scan Insertion"), (db18, "Empty Network Scan"),
+    (db19, "Multiple Network Scans"), (db20, "Invalid Network Scan"),
+    (db21, "Network Scan Rollback"), (db22, "TCP Scan Insertion"),
+    (db23, "Empty TCP Scan"), (db24, "Multiple TCP Scans"),
+    (db25, "Invalid TCP Scan"), (db26, "Duplicate Port Preservation"),
+    (db27, "TCP Scan Rollback"), (db28, "Host Retrieval"),
+    (db29, "ICMP History Retrieval"), (db30, "Network Scan History Retrieval"),
+    (db31, "Network Scan Hosts Retrieval"), (db32, "TCP Scan History Retrieval"),
+    (db33, "TCP Scan Results Retrieval"), (db34, "Invalid Retrieval Limits"),
+]
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Run tests without Python optimization (-O)")
+    for number, (test, name) in enumerate(TESTS, 1):
+        test()
+        print(f"Test DB-{number:02d} {name} - PASSED")
+
+
+if __name__ == "__main__":
+    main()

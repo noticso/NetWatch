@@ -1,0 +1,61 @@
+from .dns import resolve_hostname
+from .icmp import measure_statistics
+from .discovery import discover_hosts, get_subnet_hosts, scan_host
+from .database import (
+    get_connection,
+    get_utc_timestamp,
+    upsert_host,
+    save_icmp_statistics,
+    save_network_scan,
+    save_tcp_scan
+)
+
+def monitor_and_save(db_path: str, hostname:str) -> dict | None:
+    ip_addresses = resolve_hostname(hostname)
+
+    if not ip_addresses:
+        return None
+    ip_address = ip_addresses[0]
+    stats = measure_statistics(ip_address)
+    timestamp = get_utc_timestamp()
+    connection = get_connection(db_path)
+    try: 
+        host_id = upsert_host(connection, ip_address, hostname)
+        save_icmp_statistics(connection, host_id, timestamp, stats)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return stats
+
+def discover_and_save(db_path: str, subnet: str, timeout: float = 1.0, max_workers: int = 20) -> list[dict]:
+    if not get_subnet_hosts(subnet):
+        raise ValueError("Invalid or unsupported subnet")
+    hosts = discover_hosts(subnet, timeout, max_workers)
+    timestamp = get_utc_timestamp()
+    connection = get_connection(db_path)
+    try:
+        save_network_scan(connection, timestamp, subnet, max_workers, timeout, hosts)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return hosts
+
+def scan_and_save(db_path: str, host:str, ports: list[int], timeout: float=2.0)-> dict:
+    scan_results = scan_host(host, ports, timeout)
+    timestamp = get_utc_timestamp()
+    connection = get_connection(db_path)
+    try:
+        save_tcp_scan(connection, timestamp, timeout, scan_results)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return scan_results

@@ -1,7 +1,7 @@
 <h1 align="center">🌐 NetWatch</h1>
 
 <p align="center">
-  A concurrent Python network monitoring, discovery and service identification system.
+  A concurrent Python network monitoring, discovery and service identification system with automatic local network detection and SQLite persistence.
 </p>
 
 <p align="center">
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Tests-51%20Passing-16A34A?style=for-the-badge" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-102%20Passing-16A34A?style=for-the-badge" alt="Tests">
   <img src="https://img.shields.io/badge/Speedup-49.03x-0891B2?style=for-the-badge" alt="Speedup">
   <img src="https://img.shields.io/badge/Status-In%20Development-F59E0B?style=for-the-badge" alt="Status">
 </p>
@@ -37,10 +37,12 @@ NetWatch currently implements concurrent network discovery
 and TCP port scanning, achieving significant performance
 improvements through multithreading.
 
-> **Project Status:** NetWatch is currently in active
-> development. The network discovery module is complete,
-> while the software architecture, persistence layer,
-> REST API and dashboard are planned for future development.
+NetWatch also detects the primary IPv4 network automatically and
+stores monitoring and scan results in SQLite for historical analysis.
+
+> **Project Status:** Networking, modular architecture, data persistence
+> and automatic local network detection are complete. The alerting system
+> is the next development milestone; the REST API and dashboard are planned.
 
 ## Features
 
@@ -81,6 +83,23 @@ improvements through multithreading.
 - **Randomized ICMP Identifiers** — Reduces the likelihood
   of request identification collisions.
 
+### Automatic Local Network Detection
+
+- **Interface Inspection** — Retrieves interface addresses and operational state using `psutil`.
+- **IPv4 Filtering** — Excludes inactive interfaces, loopback, link-local and unspecified addresses, and addresses without a netmask.
+- **Automatic CIDR Calculation** — Derives local subnets from IPv4 addresses and netmasks.
+- **Primary Network Selection** — Uses the operating system's routing decision toward a reference IPv4 destination.
+- **Automatic Discovery** — Scans the detected network without manual subnet input; manual discovery remains available.
+
+### Data Persistence
+
+- **SQLite Storage** — Stores hosts, ICMP measurements, network scans and TCP scan results.
+- **Relational Schema** — Uses strict tables, primary and foreign keys, uniqueness and validation constraints.
+- **Historical Retrieval** — Retrieves monitoring and scan histories with deterministic ordering and configurable limits.
+- **Transactional Writes** — Groups related records in a transaction, with commit on success and rollback on failure.
+- **UTC Timestamps** — Records measurement and scan completion times in ISO 8601 format.
+- **Persistence Integration** — Provides reusable wrappers for monitoring, manual scans and automatic local discovery.
+
 ## Technologies
 
 | Technology | Purpose |
@@ -92,6 +111,9 @@ improvements through multithreading.
 | secrets | ICMP identifier randomization |
 | time | RTT and performance measurements |
 | concurrent.futures | Thread pool management |
+| sqlite3 / SQLite | Relational storage and transactions |
+| datetime | UTC timestamps |
+| psutil | Cross-platform network interface inspection |
 | unittest.mock | Automated testing and mocking |
 | Git & GitHub | Version control |
 
@@ -116,9 +138,18 @@ NetWatch/
 │   ├── dns.py
 │   ├── monitoring.py
 │   ├── discovery.py
-│   └── services.py
+│   ├── services.py
+│   ├── interfaces.py
+│   ├── database.py
+│   └── persistence.py
+├── data/
+│   └── schema.sql
 ├── main.py
 ├── test_netwatch.py
+├── test_database.py
+├── test_persistence.py
+├── test_interfaces.py
+├── requirements.txt
 ├── benchmark_lab.py
 ├── README.md
 └── .gitignore
@@ -134,6 +165,9 @@ NetWatch/
 | `monitoring.py` | Host and continuous monitoring |
 | `discovery.py` | Subnet generation, host discovery and concurrent scanning |
 | `services.py` | Port mapping, banner grabbing and service identification |
+| `interfaces.py` | Interface filtering, CIDR calculation and primary network detection |
+| `database.py` | SQLite initialization, persistence and historical queries |
+| `persistence.py` | Orchestration of networking, database writes and transactions |
 | `main.py` | Centralized access to NetWatch functionalities |
 
 ### Module Dependencies
@@ -150,6 +184,9 @@ flowchart TD
         E["dns.py"]
         F["tcp.py"]
         G["services.py"]
+        I["interfaces.py"]
+        P["persistence.py"]
+        DB["database.py"]
 
         B --> D
         B --> E
@@ -157,7 +194,16 @@ flowchart TD
         C --> D
         C --> F
         C --> G
+        C --> I
+        P --> C
+        P --> D
+        P --> E
+        P --> I
+        P --> DB
     end
+
+    DB --> SQL[("SQLite")]
+    I --> PS["psutil"]
 
     A --> B
     A --> C
@@ -171,7 +217,10 @@ flowchart TD
     classDef core fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
 
     class A entry
-    class B,C orchestration
+    class B,C,P orchestration
+    class I core
+    classDef storage fill:#D1FAE5,stroke:#059669,color:#065F46
+    class DB,SQL storage
     class D,E,F,G core
 
     style NW fill:transparent,stroke:#94A3B8
@@ -206,7 +255,9 @@ host discovery, port scanning and service identification.
 flowchart TD
 
     subgraph S1["01 · NETWORK INPUT"]
+        AUTO["Automatic Local Network Detection"]
         A["IPv4 Subnet / CIDR"]
+        AUTO --> A
         B["Host Generation"]
         A --> B
     end
@@ -251,7 +302,7 @@ flowchart TD
     classDef service fill:#CFFAFE,stroke:#0891B2,color:#164E63,stroke-width:2px
     classDef output fill:#FEF3C7,stroke:#D97706,color:#92400E,stroke-width:2px
 
-    class A,B input
+    class AUTO,A,B input
     class C,D,E,F discovery
     class G,H,I scanning
     class J,K,L service
@@ -306,6 +357,143 @@ destination through a Future object.
 
 Results are collected as they become available and restored
 to their original order before being returned.
+
+### Automatic Local Network Detection Flow
+
+```mermaid
+flowchart TD
+    A["Interface addresses and status"] --> B["Filter eligible IPv4 addresses"]
+    B --> C["Calculate candidate CIDR networks"]
+    R["UDP route selection"] --> I["Primary local IPv4"]
+    C --> M{"Matching candidate?"}
+    I --> M
+    M -->|Yes| V{"Supported subnet?"}
+    M -->|No| E["Report detection failure"]
+    V -->|Yes| D["Discover hosts"]
+    V -->|No| E
+    D --> S["Structured results"]
+    S -->|Optional persistence| DB[("SQLite")]
+    classDef input fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A
+    classDef core fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95
+    classDef storage fill:#D1FAE5,stroke:#059669,color:#065F46
+    class A,R,I input
+    class B,C,M,V,D core
+    class S,DB storage
+```
+
+The routing probe uses a UDP socket connected to `8.8.8.8:80` without
+sending application data. The selected local IPv4 address is matched against
+eligible interface addresses. This is a routing-based heuristic, not a guarantee
+that the selected interface is a physical LAN: VPNs and custom routes can affect
+selection. If no matching network is found, automatic discovery fails rather
+than choosing an arbitrary interface. Discovery is limited to subnets with at
+most 4096 addresses. ICMP discovery identifies responsive hosts only.
+
+## Data Persistence Architecture
+
+The schema is defined in `data/schema.sql`. The local database is generated
+from that schema and is excluded from version control. Networking functions
+remain independent of SQLite; `persistence.py` coordinates measurements,
+scans and database operations.
+
+### Conceptual Database Design
+
+The following Entity-Relationship diagram represents
+the conceptual database design of NetWatch.
+
+<p align="center">
+  <img src="docs/diagrams/er-diagram.png"
+       alt="NetWatch Entity-Relationship Diagram"
+       width="850">
+</p>
+
+### Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    HOSTS ||--o{ ICMP_STATISTICS : has
+    HOSTS ||--o{ NETWORK_SCAN_HOSTS : detected_in
+    NETWORK_SCANS ||--o{ NETWORK_SCAN_HOSTS : contains
+    HOSTS ||--o{ TCP_SCANS : has
+    TCP_SCANS ||--o{ TCP_RESULTS : produces
+    HOSTS {
+        INTEGER id PK
+        TEXT ip_address UK
+        TEXT hostname
+    }
+    ICMP_STATISTICS {
+        INTEGER id PK
+        INTEGER host_id FK
+        TEXT timestamp
+        INTEGER packets_sent
+        INTEGER packets_received
+        REAL rtt_min
+        REAL rtt_max
+        REAL rtt_avg
+    }
+    NETWORK_SCANS {
+        INTEGER id PK
+        TEXT timestamp
+        TEXT subnet
+        INTEGER max_workers
+        REAL timeout
+    }
+    NETWORK_SCAN_HOSTS {
+        INTEGER network_scan_id PK, FK
+        INTEGER host_id PK, FK
+        REAL rtt
+    }
+    TCP_SCANS {
+        INTEGER id PK
+        INTEGER host_id FK
+        TEXT timestamp
+        REAL timeout
+    }
+    TCP_RESULTS {
+        INTEGER id PK
+        INTEGER tcp_scan_id FK
+        INTEGER port
+        TEXT status
+        TEXT banner
+    }
+```
+
+### Storage Design
+
+| Table | Responsibility |
+|:---|:---|
+| `hosts` | Unique monitored IPv4 addresses and optional hostnames |
+| `icmp_statistics` | Historical packet counts and RTT measurements |
+| `network_scans` | Network scan metadata |
+| `network_scan_hosts` | Hosts detected in each scan and their RTT |
+| `tcp_scans` | TCP scan metadata associated with a host |
+| `tcp_results` | Individual port states and optional banners |
+
+Packet loss and lost-packet counts are calculated during retrieval rather than
+stored redundantly. RTT values are in milliseconds; all RTT statistics are NULL
+when no ICMP response is received. Conventional service names are not persisted.
+Host identity is based on the stored IP address, not a permanent device identity.
+
+### Transaction Flow
+
+```mermaid
+flowchart TD
+    A["Collect network results"] --> B["Open database connection"]
+    B --> C["Write related records"]
+    C --> D{"Successful?"}
+    D -->|Yes| E["Commit"]
+    D -->|No| F["Rollback and propagate error"]
+    E --> G["Close connection"]
+    F --> G
+    classDef core fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95
+    classDef storage fill:#D1FAE5,stroke:#059669,color:#065F46
+    class A,B,C,D core
+    class E,F,G storage
+```
+
+Network operations complete before the write transaction is opened. Lower-level
+write functions receive a connection; transaction ownership belongs to the
+caller. Persistence wrappers manage commit, rollback and connection closure.
 
 ## Performance Benchmark
 
@@ -370,7 +558,17 @@ of concurrent workers.
 
 ## Testing
 
-NetWatch currently includes **51 passing automated tests**.
+NetWatch currently includes **102 passing automated tests**, as reported in local development.
+
+| Test Suite | File | Tests |
+|:---|:---|---:|
+| Networking | `test_netwatch.py` | 51 |
+| Database | `test_database.py` | 34 |
+| Persistence Integration | `test_persistence.py` | 7 |
+| Network Interfaces | `test_interfaces.py` | 10 |
+| **Total** | | **102** |
+
+Counts refer to named tests; some contain multiple data-driven cases.
 
 ### Test Coverage
 
@@ -385,10 +583,16 @@ NetWatch currently includes **51 passing automated tests**.
 - Banner grabbing
 - Concurrent TCP scanning
 - Concurrent ICMP discovery
+- Schema initialization, integrity constraints and transactions
+- Host and scan persistence and historical retrieval
+- Networking-to-database integration with temporary SQLite databases
+- Interface filtering, automatic subnet calculation and routing selection
+- Automatic discovery and persistence delegation
 
 ### Testing Methodologies
 
 - Unit Testing
+- Integration Testing
 - Regression Testing
 - Data-Driven Testing
 - Mocking and Patching
@@ -412,11 +616,13 @@ order to verify this behavior.
 ### Requirements
 
 - Python 3.10 or later
+- SQLite 3.37 or later (required for STRICT tables)
 - Git
 - Administrator or root privileges for raw ICMP sockets
 - Access to an authorized network
 
-The current implementation uses Python's standard library.
+Core networking and persistence use Python's standard library.
+Automatic interface inspection requires `psutil`, pinned in `requirements.txt`.
 
 ### Installation
 
@@ -432,17 +638,29 @@ git clone https://github.com/noticso/NetWatch.git
 cd NetWatch
 ```
 
+**3. Install dependencies (preferably in a virtual environment):**
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Check the SQLite runtime version if needed:
+
+```bash
+python -c "import sqlite3; print(sqlite3.sqlite_version)"
+```
+
 ### Run Automated Tests
 
 ```bash
 python test_netwatch.py
+python test_database.py
+python test_persistence.py
+python test_interfaces.py
 ```
 
-Expected output:
-
-```text
-NETWATCH - ALL 51 TESTS PASSED
-```
+Expected result: all 102 named tests pass. Automated tests mock network
+operations and use temporary databases rather than the production database.
 
 ### Run Performance Benchmark
 
@@ -508,6 +726,49 @@ print(result)
 Replace the example network addresses with addresses
 belonging to a network you are authorized to scan.
 
+### Automatic Local Discovery
+
+```python
+from netwatch.interfaces import get_primary_network
+from netwatch.discovery import discover_local_network
+
+network = get_primary_network()
+print(network)
+
+# Only proceed if the detected network is authorized for scanning.
+# hosts = discover_local_network(timeout=1.0, max_workers=20)
+```
+
+`get_primary_network()` returns the interface name, IPv4 address, netmask and
+CIDR subnet, or `None` when no match is found. `discover_local_network()`
+raises `RuntimeError` if detection fails or the subnet is unsupported.
+
+### Persistent Monitoring and Discovery
+
+```python
+from netwatch.database import initialize_database, get_connection, get_hosts, get_network_scans
+from netwatch.persistence import discover_local_and_save
+
+DB_PATH = "data/netwatch.db"
+initialize_database(DB_PATH, "data/schema.sql")
+
+# Only on an authorized network:
+# hosts = discover_local_and_save(DB_PATH)
+
+connection = get_connection(DB_PATH)
+try:
+    print(get_hosts(connection))
+    print(get_network_scans(connection, limit=10))
+finally:
+    connection.close()
+```
+
+Other persistence entry points include `monitor_and_save(db_path, hostname)`,
+`discover_and_save(db_path, subnet, timeout, max_workers)` and
+`scan_and_save(db_path, host, ports, timeout)`. Historical data can be queried
+using `get_icmp_history`, `get_network_scan_hosts`, `get_tcp_scans` and
+`get_tcp_scan_results`.
+
 ## Project Evolution
 
 ### Phase 01 — Networking Fundamentals
@@ -563,6 +824,7 @@ Optimization of network scanning through multithreading.
 - Deterministic result ordering
 - Concurrent testing
 - Performance benchmarking
+
 ### Phase 05 — Software Architecture
 
 Refactoring of the original monolithic implementation
@@ -580,6 +842,35 @@ into a modular and reusable Python package.
 - Circular dependency prevention
 - Unit test refactoring
 - Mock namespace resolution
+
+### Phase 06 — Database & Persistence
+
+Implementation of a relational SQLite schema, historical queries and
+transactional integration with networking functions.
+
+**Main concepts explored:**
+
+- Conceptual, logical and physical database design
+- Entity relationships, normalization and integrity constraints
+- Parameterized queries, UPSERT and data retrieval
+- Transaction management and UTC timestamps
+- Separation of persistence and networking responsibilities
+- Database and integration testing
+
+### Phase 07 — Automatic Local Network Detection
+
+Detection of eligible IPv4 interfaces, automatic CIDR calculation and
+routing-based selection of the primary network, integrated with discovery
+and persistence.
+
+**Main concepts explored:**
+
+- Network interfaces and operational state
+- IPv4 address filtering and subnet masks
+- Routing and UDP socket behavior
+- Dependency management with `requirements.txt`
+- Mocked interface and discovery tests
+
 ## Development Roadmap
 
 | Phase | Status |
@@ -592,8 +883,9 @@ into a modular and reusable Python package.
 | Concurrent Scanning | ✅ Completed |
 | Performance Benchmarking | ✅ Completed |
 | Software Architecture | ✅ Completed |
-| Database & Persistence | 🔜 Next |
-| Alerting System | ⏳ Planned |
+| Database & Persistence | ✅ Completed |
+| Automatic Local Network Detection | ✅ Completed |
+| Alerting System | 🔜 Next |
 | REST API | ⏳ Planned |
 | Web Dashboard | ⏳ Planned |
 | Docker & CI/CD | ⏳ Planned |
@@ -630,7 +922,7 @@ flowchart TD
     class H alert
 ```
 
-*Planned architecture — not yet implemented.*
+*Target architecture: networking engines and SQLite persistence are implemented; the alerting system, REST API and dashboard are planned.*
 
 ## Learning Objectives
 
@@ -642,6 +934,8 @@ NetWatch is being developed to gain practical experience in:
 - Concurrent Programming
 - Automated Testing
 - Software Engineering
+- Relational Database Design and Persistence
+- Network Interface Detection and Routing
 - Backend Development
 - Full-Stack Development
 - DevOps
@@ -652,7 +946,8 @@ NetWatch is intended for educational purposes and
 authorized network monitoring.
 
 Only scan networks and devices that you own or have
-explicit permission to test.
+explicit permission to test. Automatic detection does not establish authorization;
+verify the selected network before scanning.
 
 ---
 

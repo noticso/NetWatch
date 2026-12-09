@@ -9,6 +9,7 @@ from .database import (
     save_network_scan,
     save_tcp_scan
 )
+from .interfaces import get_primary_network
 
 def monitor_and_save(db_path: str, hostname:str) -> dict | None:
     ip_addresses = resolve_hostname(hostname)
@@ -59,3 +60,11 @@ def scan_and_save(db_path: str, host:str, ports: list[int], timeout: float=2.0)-
     finally:
         connection.close()
     return scan_results
+
+def discover_local_and_save(db_path: str, timeout: float = 1.0, max_workers: int = 20) -> list[dict]: 
+    network = get_primary_network()
+    if network is None:
+        raise RuntimeError("Unable to detect primary network")
+    subnet = network["subnet"]
+    hosts = discover_and_save(db_path, subnet, timeout, max_workers)
+    return hosts

@@ -4,6 +4,7 @@ import ipaddress
 from .icmp import measure_rtt
 from .tcp import check_tcp_port
 from .services import identify_service
+from .interfaces import get_primary_network
 
 def get_subnet_hosts(subnet: str) -> list[str]:
     try:
@@ -71,3 +72,13 @@ def scan_host(host: str, ports: list[int], timeout: float = 2.0) -> dict:
                     "banner": service["banner"]
                })
     return res
+
+def discover_local_network(timeout: float = 1.0, max_workers: int = 20) -> list[dict]:
+    network = get_primary_network()
+    if network is None:
+        raise RuntimeError("Unable to detect primary network")
+    subnet = network["subnet"]
+    if not get_subnet_hosts(subnet):
+        raise RuntimeError("Invalid or unsupported subnet")
+    return discover_hosts(subnet, timeout, max_workers)
+    

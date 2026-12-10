@@ -4,8 +4,13 @@ from .database import (
     get_alert_state,
     upsert_alert_state,
     create_alert,
-    resolve_alert
+    resolve_alert,
+    get_active_alert_id,
+    get_host_by_id,
+    create_notification
 )
+from .notifications import build_notification_message
+
 ALERT_SEVERITIES = {
     "HIGH_LATENCY": "WARNING",
     "HIGH_PACKET_LOSS": "WARNING",
@@ -103,11 +108,19 @@ def process_alert_rule(connection:sqlite3.Connection, host_id:int, alert_type: s
     event = get_alert_event(current_state["state"], next_state["state"])
     if event is not None:
         if event == "TRIGGER":
-            create_alert(connection, host_id, alert_type, get_alert_severity(alert_type), timestamp)
+            alert_id = create_alert(connection, host_id, alert_type, get_alert_severity(alert_type), timestamp)
         elif event == "RESOLVE":
+            alert_id = get_active_alert_id(connection, host_id, alert_type)
+            if alert_id is None:
+                raise RuntimeError("Active alert not found")
             res_alert = resolve_alert(connection, host_id, alert_type, timestamp)
             if res_alert is False:
                 raise RuntimeError("Failed to resolve active alert")
+        host = get_host_by_id(connection, host_id)
+        if host is None:
+            raise RuntimeError("Host not found")
+        message = build_notification_message(alert_type, event, host["ip_address"])
+        create_notification(connection, alert_id, event, message, timestamp)
     upsert_alert_state(connection, host_id, alert_type, next_state["state"], next_state["failure_count"], next_state["recovery_count"])
     return event
 

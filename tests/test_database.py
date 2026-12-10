@@ -36,7 +36,8 @@ TABLES = {
     "tcp_results",
     "alert_states",
     "alerts",
-    "alert_config"
+    "alert_config",
+    "notifications"
 }
 IP, HOST = "192.168.1.10", "Test-Host"
 STAMP = "2026-12-09T16:30:00.000Z"

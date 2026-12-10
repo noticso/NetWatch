@@ -492,7 +492,7 @@ def alert22():
         expect_error(
             process_alert_rule,
             RuntimeError,
-            "Failed to resolve active alert",
+            "Active alert not found",
             connection, host_id, ALERT, False, STAMP
         )
 

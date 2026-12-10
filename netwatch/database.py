@@ -258,6 +258,24 @@ def get_active_alerts(connection: sqlite3.Connection) -> list[dict]:
         select_query.close()
     return alerts
 
+def get_active_alert_id(
+    connection: sqlite3.Connection,
+    host_id: int,
+    alert_type: str
+) -> int | None:
+    select_query = connection.execute(
+        "SELECT id FROM alerts WHERE host_id = ? AND alert_type = ? AND resolved_at IS NULL;",
+        (host_id, alert_type)
+    )
+    try:
+        res = select_query.fetchone()
+    finally:
+        select_query.close()
+
+    if res is None:
+        return None
+
+    return res[0]
 def get_alert_history(connection: sqlite3.Connection, host_id: int, limit: int = 100) -> list[dict]:
     if limit <= 0:
         raise ValueError("Limit must be greater than zero")
@@ -345,3 +363,107 @@ def acknowledge_alert(
         return update_query.rowcount == 1
     finally:
         update_query.close()
+
+def create_notification(
+    connection: sqlite3.Connection,
+    alert_id: int,
+    event_type: str,
+    message: str,
+    timestamp: str
+) -> int:
+    if alert_id <= 0:
+        raise ValueError("Alert ID must be greater than zero")
+    if event_type not in ("TRIGGER", "RESOLVE"):
+        raise ValueError("Invalid notification event type")
+    if not message.strip():
+        raise ValueError("Message must not be empty")
+    insert_query=connection.execute("INSERT INTO notifications ( alert_id, event_type,message,created_at) VALUES (?, ?, ?, ?);", (alert_id, event_type, message, timestamp))
+    try:
+        notification_id = insert_query.lastrowid
+    finally:
+        insert_query.close()
+    return notification_id
+
+def get_notifications(
+    connection: sqlite3.Connection,
+    unread_only: bool = False,
+    limit: int = 100
+) -> list[dict]:
+    if limit <= 0:
+        raise ValueError("Limit must be greater than zero")
+    query = "SELECT id, alert_id, event_type, message, created_at, read_at FROM notifications"
+
+    if unread_only:
+        query += " WHERE read_at IS NULL"
+
+    query += " ORDER BY created_at DESC, id DESC LIMIT ?;"
+    select_query = connection.execute(query, (limit,))
+    try:
+        fetch_results = select_query.fetchall()
+        res = [
+            {
+                "id" : row[0],
+                "alert_id" : row[1],
+                "event_type" : row[2],
+                "message" : row[3],
+                "created_at" : row[4],
+                "read_at" : row[5]
+            }
+            for row in fetch_results
+        ]
+    finally:
+        select_query.close()
+    return res
+
+def count_unread_notifications(
+    connection: sqlite3.Connection
+) -> int:
+    select_query = connection.execute("SELECT COUNT(*) FROM notifications WHERE read_at IS NULL;")
+    try:
+        res = select_query.fetchone()[0]
+    finally:
+        select_query.close()
+    return res
+
+def mark_notification_as_read(
+    connection: sqlite3.Connection,
+    notification_id: int,
+    timestamp: str
+) -> bool:
+    if notification_id <= 0:
+        raise ValueError("Notification ID must be greater than zero")
+    update_query = connection.execute("UPDATE notifications SET read_at = ? WHERE id = ? AND read_at IS NULL;", (timestamp, notification_id))
+    try:
+        res = update_query.rowcount
+        return res == 1
+    finally:
+        update_query.close()
+
+def mark_all_notifications_as_read(
+    connection: sqlite3.Connection,
+    timestamp: str
+) -> int:
+    update_query = connection.execute("UPDATE notifications SET read_at = ? WHERE read_at IS NULL;", (timestamp,))
+    try:
+        return update_query.rowcount
+    finally:
+        update_query.close()
+
+def get_host_by_id(
+    connection: sqlite3.Connection,
+    host_id: int
+) -> dict | None:
+    if host_id <= 0:
+        raise ValueError("Host ID must be greater than zero")
+    select_query = connection.execute("SELECT id, ip_address, hostname FROM hosts WHERE id = ?;", (host_id,))
+    try:
+        fetch_result = select_query.fetchone()
+        if fetch_result is None:
+            return None
+        return {
+            "id": fetch_result[0],
+            "ip_address": fetch_result[1],
+            "hostname": fetch_result[2]
+        }
+    finally:
+        select_query.close()

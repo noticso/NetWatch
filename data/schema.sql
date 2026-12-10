@@ -136,4 +136,22 @@ CREATE TABLE IF NOT EXISTS "alert_config" (
 INSERT INTO "alert_config" ("id")
 VALUES (1)
 ON CONFLICT("id") DO NOTHING;
+CREATE TABLE IF NOT EXISTS "notifications" (
+    "id" INTEGER NOT NULL,
+    "alert_id" INTEGER NOT NULL,
+    "event_type" TEXT NOT NULL CHECK(
+        "event_type" IN ('TRIGGER', 'RESOLVE')
+    ),
+    "message" TEXT NOT NULL CHECK(length(trim("message")) > 0),
+    "created_at" TEXT NOT NULL,
+    "read_at" TEXT DEFAULT NULL CHECK(
+        "read_at" IS NULL OR "read_at" >= "created_at"
+    ),
+    PRIMARY KEY("id"),
+    FOREIGN KEY("alert_id") REFERENCES "alerts"("id"),
+    UNIQUE("alert_id", "event_type")
+) STRICT;
+CREATE INDEX IF NOT EXISTS "idx_unread_notifications"
+ON "notifications" ("created_at" DESC)
+WHERE "read_at" IS NULL;
 COMMIT;

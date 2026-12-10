@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler
+from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications
 from contextlib import asynccontextmanager
 from netwatch.scheduler import create_scheduler
 
@@ -23,7 +23,7 @@ network performance, and exposed TCP services.
   in a SQLite database.
 - **Scheduled Monitoring:** Automatically monitor registered hosts
   at configurable time intervals.
-
+- **In-App Notifications:** Persistent notifications for alert events, with unread counters and read status management.
 ## Architecture
 
 NetWatch follows a modular architecture that separates network operations,
@@ -76,6 +76,10 @@ tags_metadata = [
     {
         "name": "Scheduler",
         "description": "Scheduled host monitoring and periodic job management"
+    },
+    {
+    "name": "Notifications",
+    "description": "In-app notifications, unread counters and notification read management."
     }
 ]
 
@@ -104,7 +108,7 @@ app.include_router(history.router)
 app.include_router(monitoring.router)
 app.include_router(tcp.router)
 app.include_router(scheduler.router)
-
+app.include_router(notifications.router)
 @app.get("/health")
 async def health_check():
     return {

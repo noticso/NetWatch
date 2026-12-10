@@ -1,5 +1,7 @@
 from fastapi import FastAPI
-from .routers import alerts, discovery, hosts, history, monitoring, tcp
+from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler
+from contextlib import asynccontextmanager
+from netwatch.scheduler import create_scheduler
 
 description = """
 # NetWatch — Network Monitoring and Discovery System
@@ -19,6 +21,8 @@ network performance, and exposed TCP services.
 - **Alert Management:** Track active alerts and access historical alert records.
 - **Data Persistence:** Store monitoring results, network scans, and alerts
   in a SQLite database.
+- **Scheduled Monitoring:** Automatically monitor registered hosts
+  at configurable time intervals.
 
 ## Architecture
 
@@ -68,16 +72,30 @@ tags_metadata = [
     {
         "name": "Alerts",
         "description": "Active alerts and alert history"
+    },
+    {
+        "name": "Scheduler",
+        "description": "Scheduled host monitoring and periodic job management"
     }
 ]
+
+@asynccontextmanager
+async def lifespan(app:FastAPI):
+    scheduler = create_scheduler()
+    app.state.scheduler = scheduler
+    scheduler.start()
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=True)
 
 app = FastAPI(
     title="NetWatch API",
     summary="Network Monitoring and Discovery System",
     version="0.1.0",
     description=description,
-    openapi_tags=tags_metadata
-
+    openapi_tags=tags_metadata,
+    lifespan=lifespan
 )
 app.include_router(alerts.router)
 app.include_router(discovery.router)
@@ -85,7 +103,7 @@ app.include_router(hosts.router)
 app.include_router(history.router)
 app.include_router(monitoring.router)
 app.include_router(tcp.router)
-
+app.include_router(scheduler.router)
 
 @app.get("/health")
 async def health_check():

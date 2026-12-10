@@ -22,7 +22,8 @@ from netwatch.database import (
     create_alert,
     resolve_alert,
     get_active_alerts,
-    get_alert_history
+    get_alert_history,
+    get_host_by_ip,
 )
 
 SCHEMA = str(Path(__file__).resolve().parent.parent / "data" / "schema.sql")
@@ -1023,6 +1024,38 @@ def db48():
         assert count(connection, "alerts") == 0
         assert count(connection, "alert_states") == 0
         assert count(connection, "hosts") == 1
+
+def db49():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+        result = get_host_by_ip(connection, IP)
+        assert result == {
+            "id": host_id,
+            "ip_address": IP,
+            "hostname": HOST
+        }, "Retrieved host must match the expected data"
+
+
+def db50():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP)
+
+        result = get_host_by_ip(connection, IP)
+
+        assert result == {
+            "id": host_id,
+            "ip_address": IP,
+            "hostname": None
+        }, "Retrieved host without hostname must contain None"
+
+
+def db51():
+    with test_db() as connection:
+        upsert_host(connection, IP, HOST)
+
+        result = get_host_by_ip(connection, "192.168.1.99")
+
+        assert result is None, "Non-existent host must return None"
 TESTS = [
     (db01, "Connection Creation"), (db02, "Foreign Key Enforcement"),
     (db03, "Database Initialization"), (db04, "Database Initialization Idempotency"),
@@ -1048,6 +1081,8 @@ TESTS = [
     (db43, "Alert Reactivation"), (db44, "Active Alerts Retrieval"),
     (db45, "Alert History Retrieval"), (db46, "Invalid Alert History Limit"),
     (db47, "Alert Constraints"), (db48, "Alert Transaction Rollback"),
+    (db49, "Single Host Retrieval"), (db50, "Single Host Retrieval Without Hostname"),
+    (db51, "Single Host Not Found"),
 ]
 
 

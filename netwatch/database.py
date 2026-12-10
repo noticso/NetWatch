@@ -1,8 +1,9 @@
 import sqlite3
 from datetime import datetime, timezone
 
-def get_connection(db_path: str) -> sqlite3.Connection:
-    connection = sqlite3.connect(db_path)
+
+def get_connection(db_path: str, check_same_thread: bool = True) -> sqlite3.Connection:
+    connection = sqlite3.connect(db_path, check_same_thread=check_same_thread)
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
@@ -277,3 +278,19 @@ def get_alert_history(connection: sqlite3.Connection, host_id: int, limit: int =
     finally:
         select_query.close()
     return alerts
+
+def get_host_by_ip(connection: sqlite3.Connection, ip_address: str) -> dict | None:
+    select_query = connection.execute(
+        "SELECT id, ip_address, hostname FROM hosts WHERE ip_address = ?;",
+        (ip_address,))
+    try:
+        res = select_query.fetchone()
+    finally:
+        select_query.close()
+    if res is None:
+        return None
+    return {
+        "id": res[0],
+        "ip_address" : res[1],
+        "hostname": res[2]
+    }

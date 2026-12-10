@@ -1,0 +1,95 @@
+from fastapi import FastAPI
+from .routers import alerts, discovery, hosts, history, monitoring, tcp
+
+description = """
+# NetWatch — Network Monitoring and Discovery System
+
+NetWatch is a Python-based network monitoring and discovery tool designed
+to provide visibility into local networks, device availability,
+network performance, and exposed TCP services.
+
+## Core Features
+
+- **Host Management:** Retrieve registered network hosts and device information.
+- **ICMP Monitoring:** Measure latency, packet loss, and host availability.
+- **Network Discovery:** Automatically identify devices within the local network
+  using ICMP, ARP, and TCP discovery techniques.
+- **TCP Port Scanning:** Identify open ports, network services, and service banners.
+- **Historical Data:** Retrieve previous monitoring measurements and scan results.
+- **Alert Management:** Track active alerts and access historical alert records.
+- **Data Persistence:** Store monitoring results, network scans, and alerts
+  in a SQLite database.
+
+## Architecture
+
+NetWatch follows a modular architecture that separates network operations,
+data persistence, database management, and REST API endpoints.
+
+## Technology Stack
+
+- Python
+- FastAPI
+- Pydantic
+- SQLite
+- OpenAPI
+
+## Project Status
+
+NetWatch is currently under active development.
+
+## Responsible Usage
+
+NetWatch is intended for educational purposes, network administration,
+and authorized network security assessments.
+Only monitor and scan networks and devices you own or have permission to assess.
+"""
+
+tags_metadata = [
+    {
+        "name": "Hosts",
+        "description": "Registered network hosts and device information"
+    },
+    {
+        "name": "Monitoring",
+        "description": "ICMP monitoring and network performance measurements"
+    },
+    {
+        "name": "Discovery",
+        "description": "Local network discovery and host identification"
+    },
+    {
+        "name": "TCP",
+        "description": "TCP port scanning and service identification"
+    },
+    {
+        "name": "History",
+        "description": "Historical monitoring and scanning data"
+    },
+    {
+        "name": "Alerts",
+        "description": "Active alerts and alert history"
+    }
+]
+
+app = FastAPI(
+    title="NetWatch API",
+    summary="Network Monitoring and Discovery System",
+    version="0.1.0",
+    description=description,
+    openapi_tags=tags_metadata
+
+)
+app.include_router(alerts.router)
+app.include_router(discovery.router)
+app.include_router(hosts.router)
+app.include_router(history.router)
+app.include_router(monitoring.router)
+app.include_router(tcp.router)
+
+
+@app.get("/health")
+async def health_check():
+    return {
+        "status" : "ok",
+        "service" : "NetWatch"
+    }

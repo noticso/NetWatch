@@ -240,7 +240,7 @@ def resolve_alert(connection: sqlite3.Connection, host_id:int, alert_type:str, r
         update_query.close()
 
 def get_active_alerts(connection: sqlite3.Connection) -> list[dict]:
-    select_query = connection.execute("SELECT id, host_id, alert_type, severity, triggered_at FROM alerts WHERE resolved_at IS NULL ORDER BY triggered_at DESC, id DESC;")
+    select_query = connection.execute("SELECT id, host_id, alert_type, severity, triggered_at, acknowledged_at FROM alerts WHERE resolved_at IS NULL ORDER BY triggered_at DESC, id DESC;")
     try:
         fetch_results = select_query.fetchall()
         alerts = [
@@ -249,7 +249,8 @@ def get_active_alerts(connection: sqlite3.Connection) -> list[dict]:
                 "host_id" : row[1],
                 "alert_type" : row[2],
                 "severity" : row[3],
-                "triggered_at": row[4]
+                "triggered_at": row[4],
+                "acknowledged_at": row[5]
             }
             for row in fetch_results
         ]
@@ -260,7 +261,7 @@ def get_active_alerts(connection: sqlite3.Connection) -> list[dict]:
 def get_alert_history(connection: sqlite3.Connection, host_id: int, limit: int = 100) -> list[dict]:
     if limit <= 0:
         raise ValueError("Limit must be greater than zero")
-    select_query = connection.execute("SELECT id, host_id, alert_type, severity, triggered_at, resolved_at FROM alerts WHERE host_id = ? ORDER BY triggered_at DESC, id DESC LIMIT ?;", (host_id, limit))
+    select_query = connection.execute("SELECT id, host_id, alert_type, severity, triggered_at, resolved_at, acknowledged_at FROM alerts WHERE host_id = ? ORDER BY triggered_at DESC, id DESC LIMIT ?;", (host_id, limit))
     try:
         fetch_results = select_query.fetchall()
         alerts = [
@@ -270,8 +271,8 @@ def get_alert_history(connection: sqlite3.Connection, host_id: int, limit: int =
                 "alert_type" : row[2],
                 "severity" : row[3],
                 "triggered_at": row[4],
-                "resolved_at": row[5]
-
+                "resolved_at": row[5],
+                "acknowledged_at": row[6]
             }
             for row in fetch_results
         ]
@@ -294,3 +295,53 @@ def get_host_by_ip(connection: sqlite3.Connection, ip_address: str) -> dict | No
         "ip_address" : res[1],
         "hostname": res[2]
     }
+
+def get_alert_config(connection: sqlite3.Connection) -> dict:
+    select_query = connection.execute("SELECT latency_threshold,packet_loss_threshold,failure_threshold,recovery_threshold FROM alert_config WHERE id = 1;")
+    try:
+        res = select_query.fetchone()
+    finally:
+        select_query.close()
+    if res is None:
+        raise RuntimeError("Alert configuration not found")
+    return {
+        "latency_threshold" : res[0],
+        "packet_loss_threshold": res[1],
+        "failure_threshold": res[2],
+        "recovery_threshold": res[3]
+    }
+
+def update_alert_config(
+    connection: sqlite3.Connection,
+    latency_threshold: float,
+    packet_loss_threshold: float,
+    failure_threshold: int,
+    recovery_threshold: int
+) -> None:
+    if latency_threshold <= 0:
+        raise ValueError("Latency threshold must be greater than zero")
+    if packet_loss_threshold <= 0 or packet_loss_threshold > 100:
+        raise ValueError("Packet Loss Threshold must be between 0 and 100")
+    if failure_threshold <= 0:
+        raise ValueError("Failure threshold must be greater than zero")
+    if recovery_threshold <= 0:
+        raise ValueError("Recovery threshold must be greater than zero")
+    update_query = connection.execute("UPDATE alert_config SET latency_threshold = ?, packet_loss_threshold = ?, failure_threshold = ?, recovery_threshold = ? WHERE id = 1;", (latency_threshold, packet_loss_threshold, failure_threshold, recovery_threshold))
+    try:
+        if update_query.rowcount != 1:
+            raise RuntimeError("Alert configuration not found")
+    finally:
+        update_query.close()
+
+def acknowledge_alert(
+    connection: sqlite3.Connection,
+    alert_id: int,
+    timestamp: str
+) -> bool:
+    if alert_id<=0:
+        raise ValueError("Alert ID must be greater than zero")
+    update_query = connection.execute("UPDATE alerts SET acknowledged_at = ? WHERE id = ? AND resolved_at IS NULL AND acknowledged_at IS NULL;", (timestamp, alert_id))
+    try:
+        return update_query.rowcount == 1
+    finally:
+        update_query.close()

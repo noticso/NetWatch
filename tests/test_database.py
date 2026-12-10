@@ -35,7 +35,8 @@ TABLES = {
     "tcp_scans",
     "tcp_results",
     "alert_states",
-    "alerts"
+    "alerts",
+    "alert_config"
 }
 IP, HOST = "192.168.1.10", "Test-Host"
 STAMP = "2026-12-09T16:30:00.000Z"
@@ -151,7 +152,7 @@ def db02():
 
 def db03():
     with test_db() as connection:
-        assert table_names(connection) == TABLES, "Database initialization must create all six expected tables"
+        assert table_names(connection) == TABLES, ("Database initialization must create all expected tables")
 
 
 def db04():
@@ -777,7 +778,8 @@ def db39():
             "alert_type": ALERT_TYPE,
             "severity": SEVERITY,
             "triggered_at": TRIGGERED,
-            "resolved_at": None
+            "resolved_at": None,
+            "acknowledged_at": None
         }]
 
 

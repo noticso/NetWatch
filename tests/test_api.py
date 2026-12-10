@@ -1936,7 +1936,8 @@ def api94():
                 "host_id": host_id,
                 "alert_type": "HOST_UNREACHABLE",
                 "severity": "CRITICAL",
-                "triggered_at": STAMP
+                "triggered_at": STAMP,
+                "acknowledged_at": None
             }
         ]
 
@@ -2023,7 +2024,8 @@ def api97():
                 "alert_type": "HOST_UNREACHABLE",
                 "severity": "CRITICAL",
                 "triggered_at": STAMP,
-                "resolved_at": None
+                "resolved_at": None,
+                "acknowledged_at": None
             }
         ]
 
@@ -2054,7 +2056,8 @@ def api98():
                 "alert_type": "HOST_UNREACHABLE",
                 "severity": "CRITICAL",
                 "triggered_at": STAMP,
-                "resolved_at": LATER_STAMP
+                "resolved_at": LATER_STAMP,
+                "acknowledged_at": None
             }
         ]
 

@@ -1,7 +1,6 @@
 from netwatch.advanced_discovery import discover_advanced
 from netwatch.alerts import process_alerts
 from netwatch.arp import validate_arp_subnet, validate_local_network
-
 from .dns import resolve_hostname
 from .icmp import measure_statistics
 from .discovery import discover_hosts, get_subnet_hosts, scan_host
@@ -11,7 +10,8 @@ from .database import (
     upsert_host,
     save_icmp_statistics,
     save_network_scan,
-    save_tcp_scan
+    save_tcp_scan,
+    get_alert_config
 )
 from .interfaces import get_primary_network
 
@@ -27,7 +27,8 @@ def monitor_and_save(db_path: str, hostname:str) -> dict | None:
     try: 
         host_id = upsert_host(connection, ip_address, hostname)
         save_icmp_statistics(connection, host_id, timestamp, stats)
-        process_alerts(connection, host_id, stats, timestamp)
+        config = get_alert_config(connection)
+        process_alerts(connection, host_id, stats, timestamp, **config)
         connection.commit()
     except Exception:
         connection.rollback()

@@ -1,7 +1,6 @@
 from apscheduler.schedulers.background import BackgroundScheduler
 from .persistence import monitor_and_save
-from fastapi import APIRouter, Query, Path
-from typing import Annotated
+
 def create_scheduler() -> BackgroundScheduler:
     job_defaults={
         "max_instances" : 1,

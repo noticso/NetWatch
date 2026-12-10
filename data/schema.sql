@@ -98,17 +98,42 @@ CREATE TABLE IF NOT EXISTS "alert_states"(
 		)
 	)
 ) STRICT;
-CREATE TABLE IF NOT EXISTS "alerts"(
-	"id" INTEGER NOT NULL,
-	"host_id" INTEGER NOT NULL,
-	"alert_type" TEXT NOT NULL CHECK("alert_type" IN ('HIGH_LATENCY', 'HIGH_PACKET_LOSS', 'HOST_UNREACHABLE')),
-	"severity" TEXT NOT NULL CHECK("severity" IN ('WARNING', 'CRITICAL')),
-	"triggered_at" TEXT NOT NULL,
-	"resolved_at" TEXT CHECK("resolved_at" IS NULL OR "resolved_at">= "triggered_at"),
-	FOREIGN KEY ("host_id") REFERENCES "hosts"("id"),
-	PRIMARY KEY("id")
+CREATE TABLE IF NOT EXISTS "alerts" (
+    "id" INTEGER NOT NULL,
+    "host_id" INTEGER NOT NULL,
+    "alert_type" TEXT NOT NULL CHECK(
+        "alert_type" IN ('HIGH_LATENCY', 'HIGH_PACKET_LOSS', 'HOST_UNREACHABLE')
+    ),
+    "severity" TEXT NOT NULL CHECK(
+        "severity" IN ('WARNING', 'CRITICAL')
+    ),
+    "triggered_at" TEXT NOT NULL,
+    "acknowledged_at" TEXT DEFAULT NULL CHECK(
+        "acknowledged_at" IS NULL OR "acknowledged_at" >= "triggered_at"
+    ),
+    "resolved_at" TEXT CHECK(
+        "resolved_at" IS NULL OR "resolved_at" >= "triggered_at"
+    ),
+    FOREIGN KEY("host_id") REFERENCES "hosts"("id"),
+    PRIMARY KEY("id")
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS "unique_active_alert"
 ON "alerts" ("host_id", "alert_type")
 WHERE "resolved_at" IS NULL;
+CREATE TABLE IF NOT EXISTS "alert_config" (
+    "id" INTEGER NOT NULL CHECK("id" = 1),
+    "latency_threshold" REAL NOT NULL DEFAULT 100.0
+        CHECK("latency_threshold" > 0),
+    "packet_loss_threshold" REAL NOT NULL DEFAULT 25.0
+        CHECK("packet_loss_threshold" > 0 AND "packet_loss_threshold" <= 100),
+    "failure_threshold" INTEGER NOT NULL DEFAULT 3
+        CHECK("failure_threshold" > 0),
+    "recovery_threshold" INTEGER NOT NULL DEFAULT 3
+        CHECK("recovery_threshold" > 0),
+    PRIMARY KEY("id")
+) STRICT;
+
+INSERT INTO "alert_config" ("id")
+VALUES (1)
+ON CONFLICT("id") DO NOTHING;
 COMMIT;

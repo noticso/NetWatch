@@ -30,7 +30,7 @@ from netwatch.database import (
 IP = "192.168.1.1"
 ALERT = "HIGH_LATENCY"
 STAMP = "2026-12-09T20:00:00.000Z"
-SCHEMA = Path(__file__).resolve().parent / "data" / "schema.sql"
+SCHEMA = Path(__file__).resolve().parent.parent / "data" / "schema.sql"
 
 
 # HELPERS

@@ -1,4 +1,6 @@
+from netwatch.advanced_discovery import discover_advanced
 from netwatch.alerts import process_alerts
+from netwatch.arp import validate_arp_subnet, validate_local_network
 
 from .dns import resolve_hostname
 from .icmp import measure_statistics
@@ -71,3 +73,40 @@ def discover_local_and_save(db_path: str, timeout: float = 1.0, max_workers: int
     subnet = network["subnet"]
     hosts = discover_and_save(db_path, subnet, timeout, max_workers)
     return hosts
+
+def discover_advanced_and_save(
+    db_path: str,
+    subnet: str,
+    local_subnet: str,
+    source_ip: str,
+    timeout: float = 1.0,
+    max_workers: int = 20,
+    tcp_ports: list[int] | None = None
+) -> list[dict]:
+    if not validate_local_network(source_ip, local_subnet) or not validate_arp_subnet(subnet, local_subnet):
+        raise ValueError("Invalid subnet or local network configuration")
+    hosts = discover_advanced(subnet, local_subnet, source_ip, timeout, max_workers, tcp_ports)
+    timestamp = get_utc_timestamp()
+    connection = get_connection(db_path)
+    try:
+        save_network_scan(connection, timestamp, subnet, max_workers, timeout, hosts)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return hosts
+
+def discover_advanced_local_and_save(
+    db_path: str,
+    timeout: float = 1.0,
+    max_workers: int = 20,
+    tcp_ports: list[int] | None = None
+) -> list[dict]:
+    network = get_primary_network()
+    if network is None:
+        raise RuntimeError("Unable to detect primary network")
+    subnet = network["subnet"]
+    ip_address = network["ip_address"]
+    return discover_advanced_and_save(db_path, subnet, subnet, ip_address, timeout, max_workers, tcp_ports)

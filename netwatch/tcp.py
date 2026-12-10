@@ -1,3 +1,5 @@
+from concurrent import futures
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import errno
 import socket
 
@@ -21,3 +23,15 @@ def check_tcp_port(host: str, port: int, timeout: float = 2.0) -> str:
         return "timeout"
     except (OSError, ValueError, OverflowError):
         return "unknown"
+
+def discover_tcp_host(
+        host: str,
+        ports: list[int],
+        timeout: float = 1.0
+
+) -> bool:
+    for port in ports:
+        if check_tcp_port(host, port, timeout) in ("open", "closed"):
+            return True
+    return False
+

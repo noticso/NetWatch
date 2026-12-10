@@ -28,7 +28,7 @@ from netwatch.alerts import process_alerts
 # CONSTANTS
 # ============================================================
 
-SCHEMA_PATH = Path(__file__).resolve().parent / "data" / "schema.sql"
+SCHEMA_PATH = Path(__file__).resolve().parent.parent / "data" / "schema.sql"
 
 IP = "192.168.1.1"
 HOST = "router.local"

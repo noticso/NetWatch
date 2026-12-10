@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import ipaddress
 
 from .icmp import measure_rtt
-from .tcp import check_tcp_port
+from .tcp import check_tcp_port, discover_tcp_host
 from .services import identify_service
 from .interfaces import get_primary_network
 
@@ -17,9 +17,18 @@ def get_subnet_hosts(subnet: str) -> list[str]:
     except ValueError:
         return []
 
-def discover_hosts(subnet: str, timeout: float = 1.0, max_workers : int = 20) -> list[dict]:
+def discover_hosts(
+    subnet: str,
+    timeout: float = 1.0,
+    max_workers: int = 20,
+    target_hosts: list[str] | None = None
+) -> list[dict]:
     hosts = get_subnet_hosts(subnet)
     futures = {}
+    if target_hosts is not None:
+        hosts = [host for host in hosts if host in target_hosts]
+    if not hosts:
+        return []
     results = [None] * len(hosts)
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         for index, host in enumerate(hosts):
@@ -81,4 +90,39 @@ def discover_local_network(timeout: float = 1.0, max_workers: int = 20) -> list[
     if not get_subnet_hosts(subnet):
         raise RuntimeError("Invalid or unsupported subnet")
     return discover_hosts(subnet, timeout, max_workers)
+
+def discover_tcp_hosts(
+    hosts: list[str],
+    ports: list[int],
+    timeout: float = 1.0,
+    max_workers: int = 20
+) -> list[dict]:
+     futures = {}
+     results = [None] * len(hosts)
+     with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for index, host in enumerate(hosts):
+            future = executor.submit(discover_tcp_host, host, ports, timeout)
+            futures[future] = (index, host)
+        for future in as_completed(futures):
+            index, host = futures[future]
+            is_reachable = future.result()
+            if is_reachable:
+                results[index] = {
+                    "ip": host
+                }
+        return [result for result in results if result is not None]
+
+def get_remaining_hosts(
+    hosts: list[str],
+    discovered_hosts: list[dict]
+) -> list[str]:
+    seen_ips = set()
+    remaining_hosts = []
+    for discovered_host in discovered_hosts:
+        seen_ips.add(discovered_host["ip"])
+    for host in hosts:
+        if host not in seen_ips:
+            remaining_hosts.append(host)
+    return remaining_hosts
+    
     

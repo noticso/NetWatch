@@ -56,8 +56,8 @@ def save_network_scan(connection: sqlite3.Connection, timestamp: str, subnet: st
     parameters = []
     for host in hosts:
         host_id = upsert_host(connection, host["ip"])
-        parameters.append((network_scan_id, host_id, host["rtt"]))
-    insert_hosts_query = connection.executemany("INSERT INTO network_scan_hosts (network_scan_id,host_id,rtt)VALUES (?, ?, ?);", parameters)
+        parameters.append((network_scan_id, host_id, host["rtt"], host.get("mac"), host.get("discovery_method", "ICMP")))
+    insert_hosts_query = connection.executemany("INSERT INTO network_scan_hosts (network_scan_id,host_id,rtt,mac_address,discovery_method)VALUES (?, ?, ?, ?,?);", parameters)
     insert_hosts_query.close()
     return network_scan_id
     
@@ -142,7 +142,7 @@ def get_network_scans(connection: sqlite3.Connection, limit: int = 100) -> list[
     return scans
 
 def get_network_scan_hosts(connection: sqlite3.Connection, scan_id: int) -> list[dict]:
-    select_query = connection.execute("SELECT hosts.id, hosts.ip_address, hosts.hostname, network_scan_hosts.rtt FROM network_scan_hosts JOIN hosts ON hosts.id = network_scan_hosts.host_id WHERE network_scan_hosts.network_scan_id = ? ORDER BY hosts.id;", (scan_id, ))
+    select_query = connection.execute("SELECT hosts.id, hosts.ip_address, hosts.hostname, network_scan_hosts.rtt, network_scan_hosts.mac_address, network_scan_hosts.discovery_method  FROM network_scan_hosts JOIN hosts ON hosts.id = network_scan_hosts.host_id WHERE network_scan_hosts.network_scan_id = ? ORDER BY hosts.id;", (scan_id, ))
     try:
         fetch_results = select_query.fetchall()
         hosts = [
@@ -150,7 +150,9 @@ def get_network_scan_hosts(connection: sqlite3.Connection, scan_id: int) -> list
                 "host_id" : row[0],
                 "ip_address": row[1],
                 "hostname": row[2],
-                "rtt": row[3]
+                "rtt": row[3],
+                "mac": row[4],
+                "discovery_method": row[5]
             }
             for row in fetch_results
         ]
@@ -208,6 +210,7 @@ def get_alert_state(connection: sqlite3.Connection, host_id: int, alert_type: st
                 "failure_count": row[3],
                 "recovery_count": row[4]
             }
+        
     finally:
         select_query.close()
     return state

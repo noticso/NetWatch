@@ -25,7 +25,7 @@ from netwatch.database import (
     get_alert_history
 )
 
-SCHEMA = str(Path(__file__).resolve().parent / "data" / "schema.sql")
+SCHEMA = str(Path(__file__).resolve().parent.parent / "data" / "schema.sql")
 TABLES = {
     "hosts",
     "icmp_statistics",
@@ -574,7 +574,9 @@ def db31():
             "host_id": host_id,
             "ip_address": IP,
             "hostname": HOST,
-            "rtt": 12.5
+            "rtt": 12.5,
+            "mac": None,
+            "discovery_method": "ICMP"
         }]
 
         assert get_network_scan_hosts(connection, scan_id) == expected, \

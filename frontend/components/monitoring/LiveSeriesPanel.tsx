@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { LatencyChart, PacketLossChart } from '../charts/MeasurementCharts';
 import { EmptyState, ErrorState, LoadingState } from '../ui/StateViews';
 import useMeasurementSeries, { SERIES_CAP } from '../../hooks/useMeasurementSeries';
 
 const windows = [20, 50, SERIES_CAP];
 
-export default function LiveSeriesPanel({ hostId, label }: { hostId: number; label: string }) {
+export default function LiveSeriesPanel({ hostId, label, actions }: { hostId: number; label: string; actions?: ReactNode }) {
   const { state, reload } = useMeasurementSeries(hostId);
   const [size, setSize] = useState(50);
 
@@ -13,6 +13,8 @@ export default function LiveSeriesPanel({ hostId, label }: { hostId: number; lab
     <section aria-labelledby="series-title" className="mt-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 id="series-title" className="text-lg font-semibold">Live trend · <span className="font-mono">{label}</span></h2>
+        <div className="flex flex-wrap items-center gap-3">
+        {actions}
         <div role="group" aria-label="Measurements shown" className="flex rounded-md border border-border p-0.5">
           {windows.map((value) => (
             <button key={value} type="button" aria-pressed={size === value} onClick={() => setSize(value)}
@@ -20,6 +22,7 @@ export default function LiveSeriesPanel({ hostId, label }: { hostId: number; lab
               Last {value}
             </button>
           ))}
+        </div>
         </div>
       </div>
       {state.status === 'loading' && <LoadingState label="Loading measurements…" />}

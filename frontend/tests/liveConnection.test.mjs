@@ -99,3 +99,21 @@ test('immediate cleanup prevents the StrictMode probe from opening a socket', (t
   t.mock.timers.tick(0);
   assert.equal(sockets.length, 0);
 });
+
+test('notification messages invalidate the count only while the connection is active', (t) => {
+  let refreshes = 0;
+  stop = connectLive('ws://test/ws', () => {}, () => refreshes++);
+  t.mock.timers.tick(0);
+  sockets[0].onopen();
+  const message = { data: JSON.stringify({ event: 'NOTIFICATION_UPDATE', data: {
+    host_id: 1, timestamp: '2026-12-11T12:00:00Z', new_notifications: 2,
+  } }) };
+  sockets[0].onmessage({ data: 'invalid' });
+  assert.equal(refreshes, 0);
+  sockets[0].onmessage(message);
+  assert.equal(refreshes, 1);
+  const lateMessage = sockets[0].onmessage;
+  stop();
+  lateMessage(message);
+  assert.equal(refreshes, 1);
+});

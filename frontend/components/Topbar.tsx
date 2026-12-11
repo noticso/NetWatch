@@ -1,18 +1,21 @@
-import { Bell, Menu, Settings, X } from 'lucide-react';
+import { Menu, Settings, X } from 'lucide-react';
 import { Link } from 'react-router';
 import ApiHealthIndicator from './ApiHealthIndicator';
 import type { ApiHealthStatus } from '../hooks/useApiHealth';
 import LiveIndicator from './LiveIndicator';
 import type { LiveStatus } from '../api/liveConnection';
+import NotificationLink from './NotificationLink';
+import type { UnreadState } from '../hooks/useUnreadNotifications';
 
 interface TopbarProps {
   apiHealth: ApiHealthStatus;
   liveStatus: LiveStatus;
+  unread: UnreadState;
   menuOpen: boolean;
   onToggleMenu: () => void;
 }
 
-export default function Topbar({ apiHealth, liveStatus, menuOpen, onToggleMenu }: TopbarProps) {
+export default function Topbar({ apiHealth, liveStatus, unread, menuOpen, onToggleMenu }: TopbarProps) {
   return (
     <header className="border-b border-border bg-surface px-4 py-4 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -27,9 +30,7 @@ export default function Topbar({ apiHealth, liveStatus, menuOpen, onToggleMenu }
           </Link>
         </div>
         <div className="flex items-center gap-2">
-          <Link to="/notifications" aria-label="Notifications" title="Notifications" className="flex size-11 items-center justify-center rounded-md border border-border text-muted hover:text-foreground">
-            <Bell size={19} aria-hidden="true" />
-          </Link>
+          <NotificationLink unread={unread} />
           <Link to="/settings" aria-label="Settings" title="Settings" className="flex size-11 items-center justify-center rounded-md border border-border text-muted hover:text-foreground">
             <Settings size={19} aria-hidden="true" />
           </Link>

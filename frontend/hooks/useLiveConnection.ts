@@ -2,8 +2,16 @@ import { useEffect, useState } from 'react';
 import { connectLive, getLiveUrl } from '../api/liveConnection';
 import type { LiveStatus } from '../api/liveConnection';
 
-export default function useLiveConnection(): LiveStatus {
+export default function useLiveConnection() {
   const [status, setStatus] = useState<LiveStatus>('connecting');
-  useEffect(() => connectLive(getLiveUrl(window.location.origin), setStatus), []);
-  return status;
+  const [notificationRevision, setNotificationRevision] = useState(0);
+  useEffect(() => {
+    const refreshNotifications = () => setNotificationRevision((revision) => revision + 1);
+    return connectLive(getLiveUrl(window.location.origin), (nextStatus) => {
+      setStatus(nextStatus);
+      // Re-read REST data after opening, including recovery from a missed event.
+      if (nextStatus === 'connected') refreshNotifications();
+    }, refreshNotifications);
+  }, []);
+  return { status, notificationRevision };
 }

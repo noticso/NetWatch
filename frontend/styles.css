@@ -26,7 +26,7 @@
     min-width: 320px;
   }
 
-  :where(a, button):focus-visible {
+  :where(a, button, select):focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 4px;
   }

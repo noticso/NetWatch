@@ -5,7 +5,7 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeS
 
 interface NotificationListProps {
   items: AppNotification[];
-  pendingId: number | null;
+  pendingId: number | 'all' | null;
   onMarkRead: (id: number) => void;
 }
 

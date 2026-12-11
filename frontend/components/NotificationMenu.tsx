@@ -1,19 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Bell, X } from 'lucide-react';
+import { Link } from 'react-router';
 import type { UnreadState } from '../hooks/useUnreadNotifications';
-import useNotificationPreview from '../hooks/useNotificationPreview';
-import useMarkNotificationRead from '../hooks/useMarkNotificationRead';
+import useNotifications from '../hooks/useNotifications';
+import type { NotificationActions } from '../hooks/useNotificationActions';
 import NotificationList from './NotificationList';
 
-export default function NotificationMenu({ unread, revision, onChanged }: { unread: UnreadState; revision: number; onChanged: () => void }) {
+export default function NotificationMenu({ unread, revision, actions }: { unread: UnreadState; revision: number; actions: NotificationActions }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const panelId = useId();
   const titleId = useId();
-  const { state, reload } = useNotificationPreview(open, revision);
-  const { pendingId, feedback, markRead } = useMarkNotificationRead(onChanged);
+  const { state, reload } = useNotifications({ enabled: open, revision, limit: 5 });
+  const { pendingId, feedback, markRead, markAllRead } = actions;
   const label = unread.status === 'success' ? `Notifications: ${unread.count} unread`
     : unread.status === 'loading' ? 'Notifications: loading unread count' : 'Notifications: unread count unavailable';
   const badge = unread.status === 'success' ? (unread.count > 99 ? '99+' : String(unread.count))
@@ -67,7 +68,15 @@ export default function NotificationMenu({ unread, revision, onChanged }: { unre
             </div>
             <button type="button" onClick={close} aria-label="Close notifications" className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-background hover:text-foreground"><X size={18} aria-hidden="true" /></button>
           </div>
-          <div className="max-h-[min(28rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain">
+          <div className="border-b border-border px-4 py-2">
+            <button type="button" disabled={!hasUnread || pendingId !== null}
+              onClick={() => { headingRef.current?.focus(); void markAllRead(); }}
+              className="min-h-11 rounded px-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50">
+              {pendingId === 'all' ? 'Saving…' : 'Mark all as read'}
+            </button>
+            <p className="mb-1 text-xs text-muted">Applies to all unread notifications, including those not shown.</p>
+          </div>
+          <div className="max-h-[min(28rem,calc(100dvh-22rem))] overflow-y-auto overscroll-contain">
             {feedback && <p role={feedback.error ? 'alert' : 'status'} className={`border-b border-border px-4 py-3 text-xs ${feedback.error ? 'text-warning' : 'text-muted'}`}>{feedback.message}</p>}
             {state.status === 'loading' && <p role="status" className="p-5 text-sm text-muted">Loading notifications…</p>}
             {state.status === 'error' && <div role="alert" className="p-5 text-sm">
@@ -82,6 +91,7 @@ export default function NotificationMenu({ unread, revision, onChanged }: { unre
                 void markRead(id);
               }} />)}
           </div>
+          <Link to="/notifications" onClick={() => setOpen(false)} className="flex min-h-11 items-center justify-center border-t border-border px-4 py-3 text-sm font-medium text-primary hover:bg-background">View all notifications</Link>
         </section>
       )}
     </div>

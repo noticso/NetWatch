@@ -1,5 +1,17 @@
 import type { AppNotification } from '../types/notification';
 
+export async function markAllNotificationsRead(signal?: AbortSignal): Promise<number> {
+  const response = await fetch('/backend-api/notifications/read-all', {
+    method: 'POST', signal, headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error(`Unable to mark all notifications as read (HTTP ${response.status}).`);
+  const data: unknown = await response.json();
+  if (typeof data !== 'object' || data === null || !('updated_count' in data)
+    || typeof data.updated_count !== 'number' || !Number.isSafeInteger(data.updated_count)
+    || data.updated_count < 0) throw new Error('Invalid bulk-read confirmation.');
+  return data.updated_count;
+}
+
 export async function markNotificationRead(id: number, signal?: AbortSignal): Promise<'read' | 'not-unread'> {
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Invalid notification ID.');
   const response = await fetch(`/backend-api/notifications/${id}/read`, {
@@ -28,7 +40,17 @@ function isNotification(value: unknown): value is AppNotification {
 }
 
 export async function getRecentNotifications(signal?: AbortSignal): Promise<AppNotification[]> {
-  const response = await fetch('/backend-api/notifications?limit=5', {
+  return getNotifications({ limit: 5 }, signal);
+}
+
+export async function getNotifications(
+  { limit = 100, unreadOnly = false }: { limit?: number; unreadOnly?: boolean } = {},
+  signal?: AbortSignal,
+): Promise<AppNotification[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error('Invalid notification limit.');
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (unreadOnly) query.set('unread_only', 'true');
+  const response = await fetch(`/backend-api/notifications?${query}`, {
     signal,
     cache: 'no-store',
     headers: { Accept: 'application/json' },

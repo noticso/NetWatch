@@ -1,10 +1,55 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { getUnreadCount, getRecentNotifications, markNotificationRead } from '../api/notifications.ts';
+import { getUnreadCount, getRecentNotifications, getNotifications, markNotificationRead, markAllNotificationsRead } from '../api/notifications.ts';
 import { isNotificationUpdate } from '../api/liveConnection.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
+
+test('filters unread notifications on the server and applies a bounded result limit', async () => {
+  globalThis.fetch = async (url) => {
+    assert.equal(url, '/backend-api/notifications?limit=25&unread_only=true');
+    return Response.json([]);
+  };
+  assert.deepEqual(await getNotifications({ limit: 25, unreadOnly: true }), []);
+  globalThis.fetch = async (url) => {
+    assert.equal(url, '/backend-api/notifications?limit=100');
+    return Response.json([]);
+  };
+  await getNotifications();
+});
+
+test('rejects unsupported list limits without requesting the API', async () => {
+  globalThis.fetch = async () => { assert.fail('Unexpected request'); };
+  for (const limit of [0, -1, 501, 1.5, Number.NaN]) {
+    await assert.rejects(getNotifications({ limit }), /Invalid notification limit/);
+  }
+});
+
+test('marks all unread notifications with one POST, independent of the visible list', async () => {
+  const controller = new AbortController();
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/backend-api/notifications/read-all');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.body, undefined);
+    assert.equal(options.signal, controller.signal);
+    return Response.json({ updated_count: 600 });
+  };
+  assert.equal(await markAllNotificationsRead(controller.signal), 600);
+  globalThis.fetch = async () => Response.json({ updated_count: 0 });
+  assert.equal(await markAllNotificationsRead(), 0);
+});
+
+test('rejects invalid bulk confirmations and failed requests', async () => {
+  for (const payload of [null, {}, { updated_count: -1 }, { updated_count: '3' }, { updated_count: 1.5 }]) {
+    globalThis.fetch = async () => Response.json(payload);
+    await assert.rejects(markAllNotificationsRead(), /Invalid bulk-read confirmation/);
+  }
+  globalThis.fetch = async () => new Response('', { status: 503 });
+  await assert.rejects(markAllNotificationsRead(), /HTTP 503/);
+  globalThis.fetch = async () => { throw new TypeError('Connection lost'); };
+  await assert.rejects(markAllNotificationsRead(), /Connection lost/);
+});
 
 const notification = {
   id: 2, alert_id: 1, event_type: 'TRIGGER', message: 'Test alert',

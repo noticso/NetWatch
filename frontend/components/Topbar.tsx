@@ -30,7 +30,7 @@ export default function Topbar({ menuOpen, onToggleMenu }: TopbarProps) {
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted">
-        <span className="inline-flex items-center gap-2"><Unplug size={14} aria-hidden="true" />REST API: Not connected</span>
+        <span className="inline-flex items-center gap-2"><Unplug size={14} aria-hidden="true" />REST API: Not checked</span>
         <span className="inline-flex items-center gap-2"><Unplug size={14} aria-hidden="true" />Live updates: Not connected</span>
       </div>
     </header>

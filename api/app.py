@@ -1,7 +1,10 @@
 from fastapi import FastAPI
-from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications
+from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications, websocket
 from contextlib import asynccontextmanager
 from netwatch.scheduler import create_scheduler
+from .websocket_manager import ConnectionManager
+import asyncio
+from .event_dispatcher import EventDispatcher
 
 description = """
 # NetWatch — Network Monitoring and Discovery System
@@ -89,6 +92,10 @@ async def lifespan(app:FastAPI):
     app.state.scheduler = scheduler
     scheduler.start()
     try:
+        app.state.connection_manager = ConnectionManager()
+        loop = asyncio.get_running_loop()
+        event_dispatcher = EventDispatcher(app.state.connection_manager, loop)
+        app.state.event_dispatcher = event_dispatcher
         yield
     finally:
         scheduler.shutdown(wait=True)
@@ -109,6 +116,7 @@ app.include_router(monitoring.router)
 app.include_router(tcp.router)
 app.include_router(scheduler.router)
 app.include_router(notifications.router)
+app.include_router(websocket.router)
 @app.get("/health")
 async def health_check():
     return {

@@ -463,9 +463,17 @@ def check_mocked_post(
 
                 check_response(response, expected)
 
+                expected_kwargs = {}
+
+                if target == MONITORING_TARGET:
+                    expected_kwargs["event_callback"] = (
+                        app.state.event_dispatcher.dispatch
+                    )
+
                 mock_operation.assert_called_once_with(
                     db_path,
-                    *expected_args
+                    *expected_args,
+                    **expected_kwargs
                 )
 
 
@@ -885,7 +893,8 @@ def api25():
 
                 mock_monitor.assert_called_once_with(
                     db_path,
-                    "netwatch.invalid"
+                    "netwatch.invalid",
+                    event_callback=app.state.event_dispatcher.dispatch
                 )
 
 

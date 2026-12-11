@@ -1,6 +1,6 @@
 from apscheduler.schedulers.background import BackgroundScheduler
 from .persistence import monitor_and_save
-
+from collections.abc import Callable
 def create_scheduler() -> BackgroundScheduler:
     job_defaults={
         "max_instances" : 1,
@@ -14,7 +14,8 @@ def add_monitoring_job(
     scheduler: BackgroundScheduler,
     db_path: str,
     hostname: str,
-    interval: int = 60
+    interval: int = 60,
+    event_callback: Callable[[dict], None] | None = None
 ) -> None:
     if interval <= 0:
         raise ValueError("Interval must be greater than zero")
@@ -22,7 +23,7 @@ def add_monitoring_job(
         func=monitor_and_save,
         trigger="interval",
         seconds=interval,
-        args=[db_path, hostname],
+        args=[db_path, hostname, event_callback],
         id=f"monitoring_{hostname}",
         replace_existing=True
     )
@@ -51,4 +52,4 @@ def get_monitoring_jobs(
             "next_run_time": next_run_time.isoformat() if next_run_time is not None else None
         })
     return jobs
-    
+

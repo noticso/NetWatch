@@ -1,4 +1,5 @@
 from api.config import get_db_path
+from api.event_dispatcher import EventDispatcher
 from netwatch.database import get_connection
 from collections.abc import Iterator
 from typing import Annotated
@@ -17,5 +18,9 @@ def get_db_connection()->Iterator[sqlite3.Connection]:
 def get_scheduler(request: Request) -> BackgroundScheduler:
     return request.app.state.scheduler
 
+def get_event_dispatcher(request: Request) -> EventDispatcher:
+    return request.app.state.event_dispatcher
+
 DatabaseDependency = Annotated[sqlite3.Connection, Depends(get_db_connection)]
 SchedulerDependency = Annotated[BackgroundScheduler, Depends(get_scheduler)]
+EventDispatcherDependency = Annotated[EventDispatcher, Depends(get_event_dispatcher)]

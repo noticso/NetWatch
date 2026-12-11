@@ -210,7 +210,8 @@ def scheduler04():
 
             assert job.args == (
                 "test.db",
-                HOST
+                HOST,
+                None
             )
 
 
@@ -505,7 +506,7 @@ def scheduler17():
 def scheduler18():
     completed = Event()
 
-    def fake_monitor(db_path, hostname):
+    def fake_monitor(db_path, hostname, event_callback=None):
         completed.set()
 
     scheduler = create_scheduler()
@@ -542,7 +543,8 @@ def scheduler18():
 
             mock_monitor.assert_called_once_with(
                 "test.db",
-                HOST
+                HOST,
+                None
             )
 
     finally:
@@ -594,7 +596,8 @@ def scheduler20():
 
             assert job.args == (
                 db_path,
-                HOST
+                HOST,
+                app.state.event_dispatcher.dispatch
             ), "Job must use temporary database path"
 
             mock_monitor.assert_not_called()

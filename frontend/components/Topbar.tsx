@@ -1,15 +1,18 @@
-import { Bell, Menu, Settings, Unplug, X } from 'lucide-react';
+import { Bell, Menu, Settings, X } from 'lucide-react';
 import { Link } from 'react-router';
 import ApiHealthIndicator from './ApiHealthIndicator';
 import type { ApiHealthStatus } from '../hooks/useApiHealth';
+import LiveIndicator from './LiveIndicator';
+import type { LiveStatus } from '../api/liveConnection';
 
 interface TopbarProps {
   apiHealth: ApiHealthStatus;
+  liveStatus: LiveStatus;
   menuOpen: boolean;
   onToggleMenu: () => void;
 }
 
-export default function Topbar({ apiHealth, menuOpen, onToggleMenu }: TopbarProps) {
+export default function Topbar({ apiHealth, liveStatus, menuOpen, onToggleMenu }: TopbarProps) {
   return (
     <header className="border-b border-border bg-surface px-4 py-4 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -34,7 +37,7 @@ export default function Topbar({ apiHealth, menuOpen, onToggleMenu }: TopbarProp
       </div>
       <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted">
         <ApiHealthIndicator status={apiHealth} />
-        <span className="inline-flex items-center gap-2"><Unplug size={14} aria-hidden="true" />Live updates: Not connected</span>
+        <LiveIndicator status={liveStatus} />
       </div>
     </header>
   );

@@ -25,4 +25,15 @@
     margin: 0;
     min-width: 320px;
   }
+
+  :where(a, button):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0s !important;
+    }
+  }
 }

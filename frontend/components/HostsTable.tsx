@@ -2,14 +2,15 @@ import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
 import type { HostOverview } from '../api/hostOverview';
 import StatusBadge from './ui/StatusBadge';
-import { hostStatusDisplay } from '../utils/hostStatus';
+import { reachabilityDisplay, severityDisplay } from '../utils/hostStatus';
 import { formatDateTime, formatMs, formatPercent, formatRelative } from '../utils/format';
 import type { HostQuery, HostSortKey } from '../utils/hostFilters';
 
 const columns: { key: HostSortKey; label: string }[] = [
   { key: 'ip', label: 'IP address' },
   { key: 'hostname', label: 'Hostname' },
-  { key: 'status', label: 'Status' },
+  { key: 'reachability', label: 'Reachability' },
+  { key: 'severity', label: 'Alerts' },
   { key: 'latency', label: 'Avg latency' },
   { key: 'loss', label: 'Packet loss' },
   { key: 'checked', label: 'Last check' },
@@ -23,7 +24,7 @@ interface Props {
 
 export default function HostsTable({ items, sort, onSort }: Props) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+    <div className="relative overflow-x-auto rounded-lg border border-border bg-surface">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">Registered network hosts</caption>
         <thead className="border-b border-border text-muted">
@@ -43,13 +44,18 @@ export default function HostsTable({ items, sort, onSort }: Props) {
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {items.map(({ host, status, latest }) => {
-            const display = hostStatusDisplay[status];
+          {items.map(({ host, reachability, severity, activeAlertCount, latest }) => {
+            const display = reachabilityDisplay[reachability];
             return (
               <tr key={host.id} className="hover:bg-background/50">
                 <td className="px-4 py-3 font-mono whitespace-nowrap sm:px-6">{host.ip_address}</td>
                 <td className="max-w-64 truncate px-4 py-3 whitespace-nowrap sm:px-6" title={host.hostname ?? undefined}>{host.hostname || <span className="text-muted">Not available</span>}</td>
                 <td className="px-4 py-3 sm:px-6"><StatusBadge tone={display.tone} label={display.label} /></td>
+                <td className="px-4 py-3 sm:px-6">
+                  {severity
+                    ? <StatusBadge tone={severityDisplay[severity].tone} label={`${severityDisplay[severity].label}${activeAlertCount > 1 ? ` · ${activeAlertCount}` : ''}`} />
+                    : <span className="text-muted">None</span>}
+                </td>
                 <td className="px-4 py-3 font-mono whitespace-nowrap tabular-nums sm:px-6">{formatMs(latest?.rtt_avg)}</td>
                 <td className="px-4 py-3 font-mono whitespace-nowrap tabular-nums sm:px-6">{latest ? formatPercent(latest.packet_loss) : '—'}</td>
                 <td className="px-4 py-3 whitespace-nowrap text-muted sm:px-6">

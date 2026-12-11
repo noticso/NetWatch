@@ -10,9 +10,9 @@ import StatusBadge from '../components/ui/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import useAsync from '../hooks/useAsync';
 import { formatAlertType, formatDateTime, formatMs, formatPercent } from '../utils/format';
-import { deriveHostStatus, hostStatusDisplay } from '../utils/hostStatus';
+import { highestSeverity, reachabilityDisplay, reachabilityOf, severityDisplay } from '../utils/hostStatus';
 
-const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+import { isIPv4 } from '../utils/validation';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return <section className="mt-10"><h2 className="mb-4 text-lg font-semibold">{title}</h2>{children}</section>;
@@ -23,13 +23,15 @@ const td = 'px-4 py-3 sm:px-6';
 
 function Detail({ data }: { data: HostDetail }) {
   const latest = data.measurements[0] ?? null;
-  const status = hostStatusDisplay[deriveHostStatus(data.activeAlerts, latest)];
+  const reachability = reachabilityDisplay[reachabilityOf(latest)];
+  const severity = highestSeverity(data.activeAlerts);
   const chronological = [...data.measurements].reverse();
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-        <StatusBadge tone={status.tone} label={status.label} />
+        <StatusBadge tone={reachability.tone} label={reachability.label} />
+        {severity && <StatusBadge tone={severityDisplay[severity].tone} label={`${severityDisplay[severity].label} alert`} />}
         <span>Hostname: <span className="text-foreground">{data.host.hostname || 'Not available'}</span></span>
         <span>Last check: <span className="text-foreground">{latest ? formatDateTime(latest.timestamp) : 'Never measured'}</span></span>
       </div>
@@ -60,7 +62,7 @@ function Detail({ data }: { data: HostDetail }) {
 
       <Section title="Alerts">
         {data.alertHistory.length === 0 ? <EmptyState title="No alerts for this host" /> : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+          <div className="relative overflow-x-auto rounded-lg border border-border bg-surface">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border text-muted">
                 <tr><th scope="col" className={th}>Type</th><th scope="col" className={th}>Severity</th><th scope="col" className={th}>Triggered</th><th scope="col" className={th}>Resolved</th><th scope="col" className={th}>Acknowledged</th></tr>
@@ -86,7 +88,7 @@ function Detail({ data }: { data: HostDetail }) {
           <>
             <p className="mb-3 text-sm text-muted">Scanned {formatDateTime(data.latestScan.scan.timestamp)} · timeout {data.latestScan.scan.timeout}s</p>
             {data.latestScan.results.length === 0 ? <EmptyState title="The scan stored no port results" /> : (
-              <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+              <div className="relative overflow-x-auto rounded-lg border border-border bg-surface">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border text-muted">
                     <tr><th scope="col" className={th}>Port</th><th scope="col" className={th}>Protocol</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Banner</th></tr>
@@ -113,7 +115,7 @@ function Detail({ data }: { data: HostDetail }) {
 
 export default function HostDetailPage() {
   const { ip = '' } = useParams();
-  const valid = IPV4.test(ip);
+  const valid = isIPv4(ip);
   const { state, reload } = useAsync((signal) => (valid ? getHostDetail(ip, signal) : Promise.reject(new ApiError(404, 'Invalid address'))), `host:${ip}`);
   const notFound = state.status === 'error' && state.error instanceof ApiError && state.error.status === 404;
 

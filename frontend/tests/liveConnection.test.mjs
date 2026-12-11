@@ -117,3 +117,13 @@ test('notification messages invalidate the count only while the connection is ac
   lateMessage(message);
   assert.equal(refreshes, 1);
 });
+
+test('forwards every message to the raw listener from the single socket', (t) => {
+  const received = [];
+  stop = connectLive('ws://test/ws', () => {}, undefined, (raw) => received.push(raw));
+  t.mock.timers.tick(0);
+  sockets[0].onopen();
+  sockets[0].onmessage({ data: '{"event":"ICMP_UPDATE"}' });
+  assert.deepEqual(received, ['{"event":"ICMP_UPDATE"}']);
+  assert.equal(sockets.length, 1);
+});

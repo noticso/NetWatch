@@ -30,6 +30,16 @@ export default function useAsync<T>(load: (signal: AbortSignal) => Promise<T>, k
     setAttempt((previous) => previous + 1);
   }, [key]);
 
+  /** Applies a local update (e.g. from a WebSocket event) without refetching. */
+  const mutate = useCallback((update: (data: T) => T) => {
+    setResult((previous) => (previous.key === key && previous.state.status === 'success'
+      ? { key, state: { status: 'success', data: update(previous.state.data) } }
+      : previous));
+  }, [key]);
+
+  /** Refetches while keeping the current data on screen (no loading flash). */
+  const refresh = useCallback(() => setAttempt((previous) => previous + 1), []);
+
   const state: AsyncState<T> = result.key === key ? result.state : { status: 'loading' };
-  return { state, reload };
+  return { state, reload, refresh, mutate };
 }

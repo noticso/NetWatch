@@ -28,6 +28,7 @@ export function connectLive(
   url: string,
   onStatus: (status: LiveStatus) => void,
   onNotificationsChanged?: () => void,
+  onMessage?: (raw: unknown) => void,
 ): () => void {
   let stopped = false;
   let socket: WebSocket | undefined;
@@ -75,7 +76,9 @@ export function connectLive(
     current.onclose = disconnected;
     current.onerror = disconnected;
     current.onmessage = (event) => {
-      if (!stopped && !finished && isNotificationUpdate(event.data)) onNotificationsChanged?.();
+      if (stopped || finished) return;
+      if (isNotificationUpdate(event.data)) onNotificationsChanged?.();
+      onMessage?.(event.data);
     };
     connectionTimer = setTimeout(disconnected, 10000);
   }

@@ -9,6 +9,7 @@ import { LoadingState } from './components/ui/StateViews';
 
 // Charts are heavy: load the detail page (and Recharts) only when opened.
 const HostDetailPage = lazy(() => import('./pages/HostDetailPage'));
+const MonitoringPage = lazy(() => import('./pages/MonitoringPage'));
 
 export default function App() {
   return (
@@ -18,7 +19,8 @@ export default function App() {
           <Route path="/hosts" element={<HostsPage />} />
           <Route path="/hosts/:ip" element={<Suspense fallback={<LoadingState label="Loading…" />}><HostDetailPage /></Suspense>} />
           <Route path="/notifications" element={<NotificationsPage />} />
-          {navigationItems.filter(({ path }) => path !== '/hosts' && path !== '/notifications').map(({ path, label }) => (
+          <Route path="/monitoring" element={<Suspense fallback={<LoadingState label="Loading…" />}><MonitoringPage /></Suspense>} />
+          {navigationItems.filter(({ path }) => !['/hosts', '/notifications', '/monitoring'].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={<SectionPlaceholder title={label} />} />
           ))}
           <Route path="*" element={<SectionPlaceholder title="Page not found" notFound />} />

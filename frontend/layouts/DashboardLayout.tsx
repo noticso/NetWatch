@@ -11,7 +11,7 @@ import type { DashboardNotifications } from '../hooks/useDashboardNotifications'
 
 export default function DashboardLayout() {
   const apiHealth = useApiHealth();
-  const { status: liveStatus, notificationRevision, refreshNotifications } = useLiveConnection();
+  const { status: liveStatus, notificationRevision, refreshNotifications, live } = useLiveConnection();
   const unread = useUnreadNotifications(notificationRevision);
   const actions = useNotificationActions(refreshNotifications);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -37,7 +37,7 @@ export default function DashboardLayout() {
             <Topbar apiHealth={apiHealth} liveStatus={liveStatus} unread={unread} notificationRevision={notificationRevision} notificationActions={actions} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} />
           </div>
           <main ref={mainRef} id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-8 outline-none sm:px-6 lg:p-10">
-            <Outlet context={{ unread, revision: notificationRevision, refresh: refreshNotifications, actions } satisfies DashboardNotifications} />
+            <Outlet context={{ unread, revision: notificationRevision, refresh: refreshNotifications, actions, live } satisfies DashboardNotifications} />
           </main>
         </div>
       </div>

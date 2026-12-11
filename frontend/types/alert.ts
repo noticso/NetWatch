@@ -12,3 +12,15 @@ export interface ActiveAlert {
 export interface AlertHistoryEntry extends ActiveAlert {
   resolved_at: string | null;
 }
+
+/** GET/PUT /alerts/config. */
+export interface AlertConfig {
+  /** Milliseconds; average RTT above this is anomalous. */
+  latency_threshold: number;
+  /** Percent (0, 100]. */
+  packet_loss_threshold: number;
+  /** Consecutive anomalous checks before an alert opens. */
+  failure_threshold: number;
+  /** Consecutive normal checks before an alert resolves. */
+  recovery_threshold: number;
+}

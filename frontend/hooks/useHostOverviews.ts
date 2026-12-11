@@ -20,5 +20,5 @@ export default function useHostOverviews() {
   }), [live, mutate, scheduleRefresh]);
 
   useReconnectSync(live.connection, refresh);
-  return { state, reload };
+  return { state, reload, refresh };
 }

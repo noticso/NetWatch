@@ -11,6 +11,7 @@ import { LoadingState } from './components/ui/StateViews';
 const HostDetailPage = lazy(() => import('./pages/HostDetailPage'));
 const MonitoringPage = lazy(() => import('./pages/MonitoringPage'));
 const DiscoveryPage = lazy(() => import('./pages/DiscoveryPage'));
+const PortScannerPage = lazy(() => import('./pages/PortScannerPage'));
 
 export default function App() {
   return (
@@ -22,7 +23,8 @@ export default function App() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/monitoring" element={<Suspense fallback={<LoadingState label="Loading…" />}><MonitoringPage /></Suspense>} />
           <Route path="/discovery" element={<Suspense fallback={<LoadingState label="Loading…" />}><DiscoveryPage /></Suspense>} />
-          {navigationItems.filter(({ path }) => !['/hosts', '/notifications', '/monitoring', '/discovery'].includes(path)).map(({ path, label }) => (
+          <Route path="/port-scanner" element={<Suspense fallback={<LoadingState label="Loading…" />}><PortScannerPage /></Suspense>} />
+          {navigationItems.filter(({ path }) => !['/hosts', '/notifications', '/monitoring', '/discovery', '/port-scanner'].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={<SectionPlaceholder title={label} />} />
           ))}
           <Route path="*" element={<SectionPlaceholder title="Page not found" notFound />} />

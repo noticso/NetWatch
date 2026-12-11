@@ -9,7 +9,7 @@ test('requests the host endpoint and preserves nullable hostnames', async () => 
   const hosts = [{ id: 1, ip_address: '192.0.2.1', hostname: null }];
   const controller = new AbortController();
   globalThis.fetch = async (url, options) => {
-    assert.equal(url, '/api/hosts');
+    assert.equal(url, '/backend-api/hosts');
     assert.equal(options.signal, controller.signal);
     assert.equal(options.headers.Accept, 'application/json');
     return Response.json(hosts);

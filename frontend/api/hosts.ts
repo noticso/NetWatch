@@ -8,7 +8,7 @@ function isHost(value: unknown): value is Host {
 }
 
 export async function getHosts(signal?: AbortSignal): Promise<Host[]> {
-  const response = await fetch('/api/hosts', {
+  const response = await fetch('/backend-api/hosts', {
     signal,
     headers: { Accept: 'application/json' },
   });

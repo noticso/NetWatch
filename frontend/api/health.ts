@@ -1,14 +1,10 @@
+import { apiRequest, isRecord } from './client.ts';
+
 export async function checkApiHealth(signal?: AbortSignal): Promise<void> {
-  const response = await fetch('/backend-api/health', {
-    signal,
-    cache: 'no-store',
-    headers: { Accept: 'application/json' },
+  await apiRequest('/health', {
+    signal, action: 'check backend health',
+    validate: (data): data is { status: 'ok'; service: 'NetWatch' } =>
+      isRecord(data) && data.status === 'ok' && data.service === 'NetWatch',
+    invalidMessage: 'Unexpected health response.',
   });
-  if (!response.ok) throw new Error(`Health check failed (HTTP ${response.status}).`);
-  const data: unknown = await response.json();
-  if (typeof data !== 'object' || data === null
-    || !('status' in data) || data.status !== 'ok'
-    || !('service' in data) || data.service !== 'NetWatch') {
-    throw new Error('Unexpected health response.');
-  }
 }

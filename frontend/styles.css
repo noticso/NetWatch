@@ -11,6 +11,8 @@
   --color-warning: #f59e0b;
   --color-critical: #ef4444;
   --color-unknown: #94a3b8;
+  --color-info: #3b82f6;
+  --color-running: #22d3ee;
 }
 
 @layer base {

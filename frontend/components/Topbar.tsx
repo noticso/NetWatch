@@ -12,11 +12,12 @@ interface TopbarProps {
   liveStatus: LiveStatus;
   unread: UnreadState;
   notificationRevision: number;
+  onNotificationsChanged: () => void;
   menuOpen: boolean;
   onToggleMenu: () => void;
 }
 
-export default function Topbar({ apiHealth, liveStatus, unread, notificationRevision, menuOpen, onToggleMenu }: TopbarProps) {
+export default function Topbar({ apiHealth, liveStatus, unread, notificationRevision, onNotificationsChanged, menuOpen, onToggleMenu }: TopbarProps) {
   return (
     <header className="border-b border-border bg-surface px-4 py-4 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -31,7 +32,7 @@ export default function Topbar({ apiHealth, liveStatus, unread, notificationRevi
           </Link>
         </div>
         <div className="flex items-center gap-2">
-          <NotificationMenu unread={unread} revision={notificationRevision} />
+          <NotificationMenu unread={unread} revision={notificationRevision} onChanged={onNotificationsChanged} />
           <Link to="/settings" aria-label="Settings" title="Settings" className="flex size-11 items-center justify-center rounded-md border border-border text-muted hover:text-foreground">
             <Settings size={19} aria-hidden="true" />
           </Link>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { getUnreadCount, getRecentNotifications } from '../api/notifications.ts';
+import { getUnreadCount, getRecentNotifications, markNotificationRead } from '../api/notifications.ts';
 import { isNotificationUpdate } from '../api/liveConnection.ts';
 
 const originalFetch = globalThis.fetch;
@@ -10,6 +10,48 @@ const notification = {
   id: 2, alert_id: 1, event_type: 'TRIGGER', message: 'Test alert',
   created_at: '2026-12-11T12:00:00Z', read_at: null,
 };
+
+test('marks only the requested notification read with POST and validates confirmation', async () => {
+  const controller = new AbortController();
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/backend-api/notifications/2/read');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.signal, controller.signal);
+    return Response.json({ notification_id: 2, read_at: '2026-12-11T12:05:00Z' });
+  };
+  assert.equal(await markNotificationRead(2, controller.signal), 'read');
+});
+
+test('handles notifications read elsewhere without claiming a new successful write', async () => {
+  globalThis.fetch = async () => new Response('', { status: 404 });
+  assert.equal(await markNotificationRead(2), 'not-unread');
+});
+
+test('rejects invalid IDs before sending a write', async () => {
+  globalThis.fetch = async () => { assert.fail('Unexpected write'); };
+  for (const id of [0, -1, 1.5, '2', Number.NaN]) {
+    await assert.rejects(markNotificationRead(id), /Invalid notification ID/);
+  }
+});
+
+test('does not confirm malformed write responses or server errors', async () => {
+  for (const payload of [null, {}, { notification_id: 3, read_at: '2026-12-11T12:05:00Z' },
+    { notification_id: 2, read_at: 'invalid' }]) {
+    globalThis.fetch = async () => Response.json(payload);
+    await assert.rejects(markNotificationRead(2), /Invalid read confirmation/);
+  }
+  globalThis.fetch = async () => new Response('', { status: 500 });
+  await assert.rejects(markNotificationRead(2), /HTTP 500/);
+});
+
+test('propagates uncertain write outcomes and cancellation', async () => {
+  globalThis.fetch = async () => { throw new TypeError('Connection lost'); };
+  await assert.rejects(markNotificationRead(2), /Connection lost/);
+  const controller = new AbortController();
+  controller.abort();
+  globalThis.fetch = async (_url, options) => options.signal.throwIfAborted();
+  await assert.rejects(markNotificationRead(2, controller.signal), { name: 'AbortError' });
+});
 
 test('loads only five recent notifications and preserves backend order and read state', async () => {
   const items = [notification, { ...notification, id: 1, event_type: 'RESOLVE', read_at: '2026-12-11T12:01:00Z' }];

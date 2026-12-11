@@ -276,6 +276,7 @@ def get_active_alert_id(
         return None
 
     return res[0]
+
 def get_alert_history(connection: sqlite3.Connection, host_id: int, limit: int = 100) -> list[dict]:
     if limit <= 0:
         raise ValueError("Limit must be greater than zero")
@@ -467,3 +468,55 @@ def get_host_by_id(
         }
     finally:
         select_query.close()
+
+def get_latest_icmp_measurements(
+    connection: sqlite3.Connection
+) -> dict[int, dict]:
+    query = connection.execute("""
+    SELECT host_id, packets_received
+    FROM (
+        SELECT host_id,
+               packets_received,
+               ROW_NUMBER() OVER (
+                   PARTITION BY host_id
+                   ORDER BY timestamp DESC, id DESC
+               ) AS row_num
+        FROM icmp_statistics
+    )
+    WHERE row_num = 1;
+    """)
+    try:
+        rows = query.fetchall()
+        res = {
+            row[0] : {"packets_received" : row[1]}
+            for row in rows
+        }    
+    finally:
+        query.close()
+    return res
+
+
+def get_hosts_with_status(
+    connection: sqlite3.Connection
+) -> list[dict]:
+    hosts = get_hosts(connection)
+    measurements = get_latest_icmp_measurements(connection)
+    alerts = get_active_alerts(connection)
+    severities = {}
+
+    for alert in alerts:
+        host_id = alert["host_id"]
+        severity = alert["severity"]
+        if host_id not in severities or severity == "CRITICAL":
+            severities[host_id] = severity
+
+    for host in hosts:
+        measurement = measurements.get(host["id"])
+        if measurement is None:
+            host["reachability"] = "UNKNOWN"
+        elif measurement["packets_received"] > 0:
+            host["reachability"] = "ONLINE"
+        else:
+            host["reachability"] = "OFFLINE"
+        host["severity"] = severities.get(host["id"])
+    return hosts

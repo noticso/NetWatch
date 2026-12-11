@@ -548,7 +548,9 @@ def api03():
                     {
                         "id": host_id,
                         "ip_address": IP,
-                        "hostname": HOST
+                        "hostname": HOST,
+                        "reachability": "UNKNOWN",
+                        "severity": None
                     }
                 ]
             )
@@ -571,12 +573,16 @@ def api04():
                     {
                         "id": first_id,
                         "ip_address": IP,
-                        "hostname": HOST
+                        "hostname": HOST,
+                        "reachability": "UNKNOWN",
+                        "severity": None
                     },
                     {
                         "id": second_id,
                         "ip_address": SECOND_IP,
-                        "hostname": SECOND_HOST
+                        "hostname": SECOND_HOST,
+                        "reachability": "UNKNOWN",
+                        "severity": None
                     }
                 ]
             )
@@ -593,7 +599,9 @@ def api05():
                     {
                         "id": host_id,
                         "ip_address": IP,
-                        "hostname": None
+                        "hostname": None,
+                        "reachability": "UNKNOWN",
+                        "severity": None
                     }
                 ]
             )
@@ -611,7 +619,9 @@ def api06():
                 {
                     "id": host_id,
                     "ip_address": IP,
-                    "hostname": HOST
+                    "hostname": HOST,
+                    "reachability": "UNKNOWN",
+                    "severity": None
                 }
             )
 
@@ -626,7 +636,9 @@ def api07():
                 {
                     "id": host_id,
                     "ip_address": IP,
-                    "hostname": None
+                    "hostname": None,
+                    "reachability": "UNKNOWN",
+                    "severity": None
                 }
             )
 

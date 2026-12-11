@@ -54,7 +54,7 @@ export default function PortScannerPage() {
       )}
 
       {hosts.state.status === 'loading' && <div className="mt-10"><LoadingState label="Loading hosts…" /></div>}
-      {hosts.state.status === 'error' && <div className="mt-10"><ErrorState title="Unable to load scan history" onRetry={hosts.reload} /></div>}
+      {hosts.state.status === 'error' && <div className="mt-10"><ErrorState error={hosts.state.error} title="Unable to load scan history" onRetry={hosts.reload} /></div>}
       {hosts.state.status === 'success' && <ScanHistory hosts={hostList} revision={revision} focusTarget={result?.response.host ?? null} />}
     </>
   );

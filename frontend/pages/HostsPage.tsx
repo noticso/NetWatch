@@ -1,3 +1,4 @@
+import { filterField } from '../components/ui/fieldStyles';
 import { useMemo, useState } from 'react';
 import { Network, RefreshCw, Search } from 'lucide-react';
 import HostsTable from '../components/HostsTable';
@@ -21,7 +22,7 @@ const severityOptions: { value: HostQuery['severity']; label: string }[] = [
   { value: 'none', label: 'No active alerts' },
 ];
 
-const field = 'min-h-11 rounded-md border border-border bg-surface px-3 text-sm focus-visible:border-primary focus-visible:outline-none';
+const field = filterField;
 
 export default function HostsPage() {
   const { state, reload } = useHostOverviews();
@@ -40,7 +41,7 @@ export default function HostsPage() {
         actions={<Button icon={<RefreshCw size={16} aria-hidden="true" />} onClick={reload} loading={state.status === 'loading'}>Refresh</Button>} />
       <div className="mt-8" aria-busy={state.status === 'loading'}>
         {state.status === 'loading' && <LoadingState label="Loading hosts…" />}
-        {state.status === 'error' && <ErrorState title="Unable to load hosts" onRetry={reload} />}
+        {state.status === 'error' && <ErrorState error={state.error} title="Unable to load hosts" onRetry={reload} />}
         {state.status === 'success' && (state.data.length === 0 ? (
           <EmptyState icon={<Network size={24} />} title="No hosts registered"
             description="Hosts appear here after they are monitored or found by a network discovery." />

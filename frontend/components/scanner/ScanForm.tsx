@@ -1,3 +1,4 @@
+import { inputField } from '../ui/fieldStyles';
 import { useState, type FormEvent } from 'react';
 import { ScanLine } from 'lucide-react';
 import Button from '../ui/Button';
@@ -5,7 +6,7 @@ import { MAX_SCAN_PORTS, validateScanTimeout } from '../../api/tcp';
 import { parsePorts } from '../../utils/ports';
 import { validateTarget } from '../../utils/validation';
 
-const field = 'min-h-11 w-full rounded-md border border-border bg-background px-3 font-mono text-sm focus-visible:border-primary focus-visible:outline-none aria-invalid:border-critical';
+const field = `${inputField} font-mono`;
 
 const presets = [
   { label: 'Common', ports: '21,22,23,25,53,80,110,143,443,445,993,995,3306,3389,5432,8080' },

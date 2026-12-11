@@ -1,3 +1,4 @@
+import { filterField } from '../ui/fieldStyles';
 import { useCallback, useMemo, useState } from 'react';
 import { History } from 'lucide-react';
 import { getAlertHistory } from '../../api/alerts';
@@ -10,7 +11,7 @@ import { formatAlertType, formatDateTime } from '../../utils/format';
 import StatusBadge from '../ui/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '../ui/StateViews';
 
-const field = 'min-h-11 rounded-md border border-border bg-surface px-3 text-sm focus-visible:border-primary focus-visible:outline-none';
+const field = filterField;
 const th = 'px-4 py-3 font-medium whitespace-nowrap';
 const td = 'px-4 py-3 whitespace-nowrap';
 // The backend filters by host and limit only; more filters will plug in here.
@@ -48,7 +49,7 @@ export default function AlertHistoryPanel({ hosts, revision }: { hosts: Host[]; 
             </label>
           </div>
           {history.state.status === 'loading' && <LoadingState label="Loading alert history…" />}
-          {history.state.status === 'error' && <ErrorState title="Unable to load alert history" onRetry={history.reload} />}
+          {history.state.status === 'error' && <ErrorState error={history.state.error} title="Unable to load alert history" onRetry={history.reload} />}
           {history.state.status === 'success' && (rows.length === 0
             ? <EmptyState title={history.state.data.length === 0 ? 'No alerts recorded for this host' : 'No alerts match this filter'} />
             : (

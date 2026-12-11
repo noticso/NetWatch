@@ -1,3 +1,4 @@
+import { compactField } from '../components/ui/fieldStyles';
 import { useCallback, useMemo, useState } from 'react';
 import { Activity, Bell, Clock, Gauge, Network, Radar, ScanLine, ShieldAlert, ShieldCheck, Waves } from 'lucide-react';
 import { Link } from 'react-router';
@@ -20,7 +21,7 @@ import { formatAlertType, formatDateTime, formatMs, formatPercent, formatRelativ
 import { countHosts, networkStats, recentAlerts } from '../utils/overview';
 
 const isAlertEvent = (event: LiveEvent) => event.event === 'ALERT_UPDATE';
-const field = 'min-h-9 rounded-md border border-border bg-surface px-2 font-mono text-xs focus-visible:border-primary focus-visible:outline-none';
+const field = compactField;
 
 const quickLinks = [
   { to: '/hosts', label: 'Hosts', icon: Network },
@@ -90,7 +91,7 @@ export default function OverviewPage() {
             <Link to="/alerts" className="text-sm text-primary hover:underline">All alerts</Link>
           </div>
           {alerts.state.status === 'loading' && <LoadingState label="Loading alerts…" />}
-          {alerts.state.status === 'error' && <ErrorState title="Unable to load alerts" onRetry={alerts.reload} />}
+          {alerts.state.status === 'error' && <ErrorState error={alerts.state.error} title="Unable to load alerts" onRetry={alerts.reload} />}
           {alertList && (alertList.length === 0
             ? <EmptyState icon={<ShieldCheck size={24} />} title="No active alerts" description="All monitored hosts are within the configured thresholds." />
             : (

@@ -26,7 +26,7 @@ export default function LiveSeriesPanel({ hostId, label, actions }: { hostId: nu
         </div>
       </div>
       {state.status === 'loading' && <LoadingState label="Loading measurements…" />}
-      {state.status === 'error' && <ErrorState title="Unable to load measurements" onRetry={reload} />}
+      {state.status === 'error' && <ErrorState error={state.error} title="Unable to load measurements" onRetry={reload} />}
       {state.status === 'success' && (state.data.length < 2
         ? <EmptyState title="Not enough measurements yet" description="The chart appears after at least two results; new ones arrive live." />
         : (

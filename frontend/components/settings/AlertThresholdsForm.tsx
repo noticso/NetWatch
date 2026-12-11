@@ -1,3 +1,4 @@
+import { inputField } from '../ui/fieldStyles';
 import { useEffect, useState, type FormEvent } from 'react';
 import { RotateCcw, Save, Undo2 } from 'lucide-react';
 import { DEFAULT_ALERT_CONFIG, updateAlertConfig, validateAlertConfig } from '../../api/alerts';
@@ -66,7 +67,7 @@ export default function AlertThresholdsForm({ saved, onSaved, onDirtyChange }: P
               <input type="number" inputMode="decimal" step={step} min={min} max={max} value={draft[key]} disabled={saving}
                 onChange={(event) => { setDraft({ ...draft, [key]: event.target.value }); setMessage(null); }}
                 aria-invalid={errors[key] ? true : undefined} aria-describedby={`${key}-help`}
-                className="min-h-11 w-full rounded-md border border-border bg-background py-2 pr-16 pl-3 font-mono text-sm focus-visible:border-primary focus-visible:outline-none aria-invalid:border-critical" />
+                className={`${inputField} py-2 pr-16 font-mono`} />
               <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted">{unit}</span>
             </span>
             <span id={`${key}-help`} className={`mt-1 block text-xs ${errors[key] ? 'text-critical' : 'text-muted'}`}>{errors[key] ?? help}</span>

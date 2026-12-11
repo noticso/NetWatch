@@ -108,7 +108,7 @@ export default function MonitoringPage() {
       <section aria-labelledby="targets-title" className="mt-8" aria-busy={jobs.state.status === 'loading'}>
         <h2 id="targets-title" className="mb-4 text-lg font-semibold">Monitored targets</h2>
         {jobs.state.status === 'loading' && <LoadingState label="Loading scheduled monitoring…" />}
-        {jobs.state.status === 'error' && <ErrorState title="Unable to load monitoring jobs" description={describeError(jobs.state.error, 'Request failed')} onRetry={jobs.reload} />}
+        {jobs.state.status === 'error' && <ErrorState title="Unable to load monitoring jobs" error={jobs.state.error} onRetry={jobs.reload} />}
         {jobs.state.status === 'success' && (rows.length === 0
           ? <EmptyState icon={<Activity size={24} />} title="No targets are being monitored" description="Start monitoring a target above; the backend scheduler will check it periodically." />
           : <MonitoredTargetsTable rows={rows} selectedHostId={selectedHostId} checking={checking}

@@ -1,3 +1,4 @@
+import { filterField } from '../components/ui/fieldStyles';
 import { useMemo, useState } from 'react';
 import { Network, Radar } from 'lucide-react';
 import { getNetworkScanHosts, getNetworkScans, runAdvancedDiscovery, runDiscovery, type DiscoveryOptions } from '../api/discovery';
@@ -15,7 +16,7 @@ import { fromLiveResult, fromScanHosts } from '../utils/discoveryRows';
 import { describeError } from '../utils/errors';
 import { formatDateTime } from '../utils/format';
 
-const field = 'min-h-11 rounded-md border border-border bg-surface px-3 text-sm focus-visible:border-primary focus-visible:outline-none';
+const field = filterField;
 
 export default function DiscoveryPage() {
   const scans = useAsync((signal) => getNetworkScans(20, signal), 'network-scans');
@@ -96,12 +97,12 @@ export default function DiscoveryPage() {
 
         {showFallback && <DevicesTable rows={fallback} monitored={monitored} adding={adding} onMonitor={monitor} />}
         {!showFallback && scans.state.status === 'loading' && <LoadingState label="Loading discovery history…" />}
-        {!showFallback && scans.state.status === 'error' && <ErrorState title="Unable to load discovery history" onRetry={scans.reload} />}
+        {!showFallback && scans.state.status === 'error' && <ErrorState error={scans.state.error} title="Unable to load discovery history" onRetry={scans.reload} />}
         {!showFallback && scans.state.status === 'success' && (scanList.length === 0
           ? <EmptyState icon={<Radar size={24} />} title="No discovery has been run yet" description="Run a discovery to find devices on the local network." />
           : <>
               {devices.state.status === 'loading' && <LoadingState label="Loading devices…" />}
-              {devices.state.status === 'error' && <ErrorState title="Unable to load the devices of this scan" onRetry={devices.reload} />}
+              {devices.state.status === 'error' && <ErrorState error={devices.state.error} title="Unable to load the devices of this scan" onRetry={devices.reload} />}
               {rows && (rows.length === 0
                 ? <EmptyState icon={<Network size={24} />} title="No devices responded" description="Try the advanced mode, which also uses ARP and TCP, or a longer timeout." />
                 : <DevicesTable rows={rows} monitored={monitored} adding={adding} onMonitor={monitor} />)}

@@ -126,7 +126,7 @@ export default function HostDetailPage() {
       <div className="mt-6" aria-busy={state.status === 'loading'}>
         {state.status === 'loading' && <LoadingState label="Loading host details…" />}
         {notFound && <EmptyState title="Host not found" description="This address is not registered in NetWatch." />}
-        {state.status === 'error' && !notFound && <ErrorState title="Unable to load host details" onRetry={reload} />}
+        {state.status === 'error' && !notFound && <ErrorState error={state.error} title="Unable to load host details" onRetry={reload} />}
         {state.status === 'success' && <Detail data={state.data} />}
       </div>
     </>

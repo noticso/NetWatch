@@ -1,3 +1,4 @@
+import { filterField } from '../components/ui/fieldStyles';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Settings2, ShieldCheck } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
@@ -18,7 +19,7 @@ import type { ActiveAlert } from '../types/alert';
 import { filterActiveAlerts, summarizeAlerts, type ActiveAlertFilter } from '../utils/alerts';
 import { describeError } from '../utils/errors';
 
-const field = 'min-h-11 rounded-md border border-border bg-surface px-3 text-sm focus-visible:border-primary focus-visible:outline-none';
+const field = filterField;
 const isAlertEvent = (event: LiveEvent) => event.event === 'ALERT_UPDATE';
 
 export default function AlertsPage() {
@@ -102,7 +103,7 @@ export default function AlertsPage() {
           </p>
         )}
         {active.state.status === 'loading' && <LoadingState label="Loading active alerts…" />}
-        {active.state.status === 'error' && <ErrorState title="Unable to load active alerts" description={describeError(active.state.error, 'Request failed')} onRetry={active.reload} />}
+        {active.state.status === 'error' && <ErrorState title="Unable to load active alerts" error={active.state.error} onRetry={active.reload} />}
         {active.state.status === 'success' && (alerts.length === 0
           ? <EmptyState icon={<ShieldCheck size={24} />} title="No active alerts" description="All monitored hosts are within the configured thresholds." />
           : visible.length === 0
@@ -110,7 +111,7 @@ export default function AlertsPage() {
             : <ActiveAlertsTable alerts={visible} hosts={hostMap} highlightId={highlightId} pendingId={pendingId} onAcknowledge={acknowledge} />)}
       </section>
 
-      {hosts.state.status === 'error' && <div className="mt-10"><ErrorState title="Unable to load hosts for the alert history" onRetry={hosts.reload} /></div>}
+      {hosts.state.status === 'error' && <div className="mt-10"><ErrorState error={hosts.state.error} title="Unable to load hosts for the alert history" onRetry={hosts.reload} /></div>}
       {hosts.state.status === 'success' && <AlertHistoryPanel hosts={hostList} revision={ackRevision} />}
     </>
   );

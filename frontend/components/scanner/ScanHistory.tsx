@@ -1,3 +1,4 @@
+import { filterField } from '../ui/fieldStyles';
 import { useState } from 'react';
 import { History } from 'lucide-react';
 import { getTCPScanResults, getTCPScans } from '../../api/history';
@@ -9,12 +10,12 @@ import PortResultsTable from './PortResultsTable';
 
 // The backend currently supports only a `limit`; filters and paging will plug in here.
 const HISTORY_LIMIT = 20;
-const field = 'min-h-11 rounded-md border border-border bg-surface px-3 text-sm focus-visible:border-primary focus-visible:outline-none';
+const field = filterField;
 
 function ScanResults({ scanId }: { scanId: number }) {
   const { state, reload } = useAsync((signal) => getTCPScanResults(scanId, signal), `tcp-results:${scanId}`);
   if (state.status === 'loading') return <LoadingState label="Loading scan results…" />;
-  if (state.status === 'error') return <ErrorState title="Unable to load scan results" onRetry={reload} />;
+  if (state.status === 'error') return <ErrorState error={state.error} title="Unable to load scan results" onRetry={reload} />;
   if (state.data.length === 0) return <EmptyState title="This scan stored no port results" />;
   return <PortResultsTable rows={state.data.map((row) => ({ ...row, service: null }))} serviceAvailable={false} />;
 }
@@ -48,7 +49,7 @@ export default function ScanHistory({ hosts, revision, focusTarget }: { hosts: H
             )}
           </div>
           {scans.state.status === 'loading' && <LoadingState label="Loading scan history…" />}
-          {scans.state.status === 'error' && <ErrorState title="Unable to load scan history" onRetry={scans.reload} />}
+          {scans.state.status === 'error' && <ErrorState error={scans.state.error} title="Unable to load scan history" onRetry={scans.reload} />}
           {scans.state.status === 'success' && (selected === null
             ? <EmptyState title="No port scans for this host" />
             : <>

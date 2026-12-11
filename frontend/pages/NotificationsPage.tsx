@@ -1,3 +1,4 @@
+import { filterField } from '../components/ui/fieldStyles';
 import { useRef, useState } from 'react';
 import { Bell, CheckCheck, RefreshCw } from 'lucide-react';
 import Button from '../components/ui/Button';
@@ -31,13 +32,13 @@ export default function NotificationsPage() {
       <div className="flex flex-wrap gap-4">
         <label className="flex flex-col gap-2 text-sm">Show
           <select value={unreadOnly ? 'unread' : 'all'} onChange={(event) => setUnreadOnly(event.target.value === 'unread')}
-            className="min-h-11 rounded-md border border-border bg-background px-3 text-foreground">
+            className={filterField}>
             <option value="all">All notifications</option><option value="unread">Unread only</option>
           </select>
         </label>
         <label className="flex flex-col gap-2 text-sm">Recent results
           <select value={limit} onChange={(event) => setLimit(Number(event.target.value))}
-            className="min-h-11 rounded-md border border-border bg-background px-3 text-foreground">
+            className={filterField}>
             <option value={25}>25</option><option value={100}>100</option><option value={500}>500</option>
           </select>
         </label>

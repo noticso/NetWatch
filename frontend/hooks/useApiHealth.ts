@@ -3,7 +3,8 @@ import { checkApiHealth } from '../api/health';
 
 export type ApiHealthStatus = 'checking' | 'reachable' | 'unavailable';
 
-export default function useApiHealth(): ApiHealthStatus {
+/** `recheck` changes (e.g. on WebSocket reconnection) trigger an immediate check instead of waiting up to 30 s. */
+export default function useApiHealth(recheck = 0): ApiHealthStatus {
   const [status, setStatus] = useState<ApiHealthStatus>('checking');
 
   useEffect(() => {
@@ -34,7 +35,7 @@ export default function useApiHealth(): ApiHealthStatus {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, []);
+  }, [recheck]);
 
   return status;
 }

@@ -1,9 +1,10 @@
+import { inputField } from '../ui/fieldStyles';
 import { useState, type FormEvent } from 'react';
 import { Play, Zap } from 'lucide-react';
 import Button from '../ui/Button';
 import { validateInterval, validateTarget } from '../../utils/validation';
 
-const field = 'min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:border-primary focus-visible:outline-none aria-invalid:border-critical';
+const field = inputField;
 const presets = [30, 60, 300, 900, 3600];
 
 interface Props {

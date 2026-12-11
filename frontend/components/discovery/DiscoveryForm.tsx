@@ -1,3 +1,4 @@
+import { inputField } from '../ui/fieldStyles';
 import { useState, type FormEvent } from 'react';
 import { Radar } from 'lucide-react';
 import Button from '../ui/Button';
@@ -6,7 +7,7 @@ import { parsePorts } from '../../utils/ports';
 
 export type DiscoveryMode = 'standard' | 'advanced';
 
-const field = 'min-h-11 w-full rounded-md border border-border bg-background px-3 font-mono text-sm focus-visible:border-primary focus-visible:outline-none';
+const field = `${inputField} font-mono`;
 
 interface Props { running: boolean; onRun: (mode: DiscoveryMode, options: DiscoveryOptions) => void }
 

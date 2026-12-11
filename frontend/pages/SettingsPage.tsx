@@ -7,7 +7,6 @@ import StatusBadge from '../components/ui/StatusBadge';
 import { ErrorState, LoadingState } from '../components/ui/StateViews';
 import useAsync from '../hooks/useAsync';
 import useDashboardNotifications from '../hooks/useDashboardNotifications';
-import { describeError } from '../utils/errors';
 import { version } from '../package.json';
 import { API_BASE } from '../api/client';
 
@@ -33,7 +32,7 @@ export default function SettingsPage() {
       <div className="mt-8 space-y-6">
         <SettingsSection id="alerts" title="Alert thresholds" description="Rules the backend alert engine applies to every ICMP check. Stored in the database and kept across restarts.">
           {config.state.status === 'loading' && <LoadingState label="Loading alert configuration…" />}
-          {config.state.status === 'error' && <ErrorState title="Unable to load the alert configuration" description={describeError(config.state.error, 'Request failed')} onRetry={config.reload} />}
+          {config.state.status === 'error' && <ErrorState title="Unable to load the alert configuration" error={config.state.error} onRetry={config.reload} />}
           {config.state.status === 'success' && (
             <AlertThresholdsForm saved={config.state.data} onDirtyChange={onDirtyChange}
               onSaved={(stored) => config.mutate(() => stored)} />

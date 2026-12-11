@@ -10,8 +10,8 @@ import useNotificationActions from '../hooks/useNotificationActions';
 import type { DashboardNotifications } from '../hooks/useDashboardNotifications';
 
 export default function DashboardLayout() {
-  const apiHealth = useApiHealth();
   const { status: liveStatus, notificationRevision, refreshNotifications, live } = useLiveConnection();
+  const apiHealth = useApiHealth(live.connection);
   const unread = useUnreadNotifications(notificationRevision);
   const actions = useNotificationActions(refreshNotifications);
   const [menuOpen, setMenuOpen] = useState(false);

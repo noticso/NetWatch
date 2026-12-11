@@ -12,3 +12,7 @@ export function getHosts(signal?: AbortSignal): Promise<Host[]> {
     invalidMessage: 'The server returned an invalid host list.',
   });
 }
+
+export function getHost(ipAddress: string, signal?: AbortSignal): Promise<Host> {
+  return apiRequest(`/hosts/${encodeURIComponent(ipAddress)}`, { signal, action: 'load host', validate: isHost });
+}

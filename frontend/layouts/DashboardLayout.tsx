@@ -19,7 +19,7 @@ export default function DashboardLayout() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    const page = navigationItems.find(({ path }) => path === pathname);
+    const page = navigationItems.find(({ path }) => path === pathname || (path !== '/' && pathname.startsWith(`${path}/`)));
     document.title = `${page?.label ?? 'Page not found'} | NetWatch`;
     mainRef.current?.focus();
   }, [pathname]);

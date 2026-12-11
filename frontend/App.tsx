@@ -1,9 +1,14 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import DashboardLayout from './layouts/DashboardLayout';
 import { navigationItems } from './navigation';
 import SectionPlaceholder from './pages/SectionPlaceholder';
 import HostsPage from './pages/HostsPage';
 import NotificationsPage from './pages/NotificationsPage';
+import { LoadingState } from './components/ui/StateViews';
+
+// Charts are heavy: load the detail page (and Recharts) only when opened.
+const HostDetailPage = lazy(() => import('./pages/HostDetailPage'));
 
 export default function App() {
   return (
@@ -11,6 +16,7 @@ export default function App() {
       <Routes>
         <Route element={<DashboardLayout />}>
           <Route path="/hosts" element={<HostsPage />} />
+          <Route path="/hosts/:ip" element={<Suspense fallback={<LoadingState label="Loading…" />}><HostDetailPage /></Suspense>} />
           <Route path="/notifications" element={<NotificationsPage />} />
           {navigationItems.filter(({ path }) => path !== '/hosts' && path !== '/notifications').map(({ path, label }) => (
             <Route key={path} path={path} element={<SectionPlaceholder title={label} />} />

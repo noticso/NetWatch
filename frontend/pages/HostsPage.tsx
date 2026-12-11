@@ -1,56 +1,68 @@
-import { useEffect, useState } from 'react';
-import { Network, RefreshCw } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Network, RefreshCw, Search } from 'lucide-react';
+import { getHostOverviews } from '../api/hostOverview';
+import HostsTable from '../components/HostsTable';
 import Button from '../components/ui/Button';
 import PageHeader from '../components/ui/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
-import { getHosts } from '../api/hosts';
-import HostsTable from '../components/HostsTable';
-import type { Host } from '../types/host';
+import useAsync from '../hooks/useAsync';
+import { filterAndSortHosts, type HostQuery, type HostSortKey } from '../utils/hostFilters';
+import type { HostStatus } from '../utils/hostStatus';
 
-type HostsState =
-  | { status: 'loading' }
-  | { status: 'success'; hosts: Host[] }
-  | { status: 'error' };
+const statusOptions: { value: HostStatus | 'all'; label: string }[] = [
+  { value: 'all', label: 'All statuses' },
+  { value: 'online', label: 'Online' },
+  { value: 'offline', label: 'Offline' },
+  { value: 'warning', label: 'Warning' },
+  { value: 'critical', label: 'Critical' },
+  { value: 'unknown', label: 'Unknown' },
+];
+
+const field = 'min-h-11 rounded-md border border-border bg-surface px-3 text-sm focus-visible:border-primary focus-visible:outline-none';
 
 export default function HostsPage() {
-  const [state, setState] = useState<HostsState>({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
+  const { state, reload } = useAsync(getHostOverviews, 'hosts', 30000);
+  const [query, setQuery] = useState<HostQuery>({ search: '', status: 'all', sort: 'ip', direction: 'asc' });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
-    let active = true;
+  const visible = useMemo(() => (state.status === 'success' ? filterAndSortHosts(state.data, query) : []), [state, query]);
 
-    getHosts(controller.signal)
-      .then((hosts) => { if (active) setState({ status: 'success', hosts }); })
-      .catch(() => { if (active) setState({ status: 'error' }); })
-      .finally(() => window.clearTimeout(timeout));
-
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [attempt]);
-
-  function reload() {
-    setState({ status: 'loading' });
-    setAttempt((previous) => previous + 1);
+  function sortBy(key: HostSortKey) {
+    setQuery((previous) => ({ ...previous, sort: key, direction: previous.sort === key && previous.direction === 'asc' ? 'desc' : 'asc' }));
   }
 
   return (
     <>
-      <PageHeader title="Hosts" description="Registered devices. Registration does not indicate current reachability."
+      <PageHeader title="Hosts"
+        description="Devices registered by monitoring or discovery. Status comes from active alerts and the latest stored measurement."
         actions={<Button icon={<RefreshCw size={16} aria-hidden="true" />} onClick={reload} loading={state.status === 'loading'}>Refresh</Button>} />
       <div className="mt-8" aria-busy={state.status === 'loading'}>
         {state.status === 'loading' && <LoadingState label="Loading hosts…" />}
         {state.status === 'error' && <ErrorState title="Unable to load hosts" onRetry={reload} />}
-        {state.status === 'success' && (state.hosts.length === 0 ? (
-          <EmptyState icon={<Network size={24} />} title="No hosts registered" description="There are no saved hosts to display." />
+        {state.status === 'success' && (state.data.length === 0 ? (
+          <EmptyState icon={<Network size={24} />} title="No hosts registered"
+            description="Hosts appear here after they are monitored or found by a network discovery." />
         ) : (
           <>
-            <p role="status" className="mb-3 text-sm text-muted">{state.hosts.length} registered {state.hosts.length === 1 ? 'host' : 'hosts'}</p>
-            <HostsTable hosts={state.hosts} />
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+              <label className="relative min-w-60 flex-1 sm:max-w-sm">
+                <span className="sr-only">Search by IP address or hostname</span>
+                <Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+                <input type="search" value={query.search} placeholder="Search IP or hostname"
+                  onChange={(event) => setQuery({ ...query, search: event.target.value })} className={`${field} w-full pl-9`} />
+              </label>
+              <label>
+                <span className="sr-only">Filter by status</span>
+                <select value={query.status} onChange={(event) => setQuery({ ...query, status: event.target.value as HostQuery['status'] })} className={field}>
+                  {statusOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <p role="status" className="text-sm text-muted">
+                {visible.length} of {state.data.length} {state.data.length === 1 ? 'host' : 'hosts'}
+              </p>
+            </div>
+            {visible.length === 0
+              ? <EmptyState icon={<Search size={24} />} title="No matching hosts" description="Change the search or the status filter." />
+              : <HostsTable items={visible} sort={query} onSort={sortBy} />}
           </>
         ))}
       </div>

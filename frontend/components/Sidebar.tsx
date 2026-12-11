@@ -15,7 +15,7 @@ export default function Sidebar({ open, onNavigate }: SidebarProps) {
       </div>
       <nav aria-label="Main navigation" className="space-y-1 px-3 pb-6">
         {navigationItems.map(({ path, label, icon: Icon }) => (
-          <NavLink key={path} to={path} end onClick={onNavigate}
+          <NavLink key={path} to={path} end={path === '/'} onClick={onNavigate}
             className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm transition-colors ${isActive ? 'border-primary/25 bg-primary/10 font-medium text-primary' : 'border-transparent text-muted hover:bg-background hover:text-foreground'}`}>
             <Icon size={18} aria-hidden="true" />
             {label}

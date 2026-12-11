@@ -17,6 +17,8 @@ def initialize_database(db_path: str, schema_path: str) -> None:
         connection.close()
 
 def upsert_host(connection: sqlite3.Connection, ip_address: str, hostname: str | None = None) -> int:
+    if hostname == ip_address:
+        hostname = None
     upsert_query = connection.execute("INSERT INTO hosts (ip_address, hostname) VALUES (?, ?) ON CONFLICT(ip_address) DO UPDATE SET hostname = excluded.hostname WHERE excluded.hostname IS NOT NULL;", (ip_address, hostname))
     upsert_query.close()
     select_query = connection.execute("SELECT id FROM hosts WHERE ip_address = ?;", (ip_address,))
@@ -495,7 +497,6 @@ def get_latest_icmp_measurements(
         query.close()
     return res
 
-
 def get_hosts_with_status(
     connection: sqlite3.Connection
 ) -> list[dict]:
@@ -520,3 +521,43 @@ def get_hosts_with_status(
             host["reachability"] = "OFFLINE"
         host["severity"] = severities.get(host["id"])
     return hosts
+
+def create_host(
+    connection: sqlite3.Connection,
+    ip_address: str,
+    hostname: str | None = None
+) -> int:
+    if hostname == ip_address:
+        hostname = None
+    insert_query = connection.execute("INSERT INTO hosts (ip_address, hostname) VALUES (?, ?);", (ip_address, hostname))
+    try:
+        host_id = insert_query.lastrowid
+    finally:
+        insert_query.close()
+
+    if host_id is None:
+        raise RuntimeError("Failed to retrieve host ID after insertion")
+
+    return host_id
+def update_host_hostname(
+    connection: sqlite3.Connection,
+    ip_address: str,
+    hostname: str | None
+) -> bool:
+    if hostname == ip_address:
+        hostname = None
+    update_query = connection.execute("UPDATE hosts SET hostname = ? WHERE ip_address = ?;", (hostname, ip_address))
+    try:
+        return update_query.rowcount == 1
+    finally:
+        update_query.close()
+
+def delete_host(
+    connection: sqlite3.Connection,
+    ip_address: str
+) -> bool:
+    delete_query = connection.execute("DELETE FROM hosts WHERE ip_address = ?;", (ip_address, ))
+    try:
+        return delete_query.rowcount == 1
+    finally:
+        delete_query.close()

@@ -24,6 +24,9 @@ from netwatch.database import (
     get_active_alerts,
     get_alert_history,
     get_host_by_ip,
+    create_host,
+    update_host_hostname,
+    delete_host
 )
 
 SCHEMA = str(Path(__file__).resolve().parent.parent / "data" / "schema.sql")
@@ -1059,6 +1062,121 @@ def db51():
         result = get_host_by_ip(connection, "192.168.1.99")
 
         assert result is None, "Non-existent host must return None"
+
+
+def db52():
+    with test_db() as connection:
+        host_id = create_host(connection, IP, HOST)
+
+        positive_id(host_id, "Invalid host ID")
+        assert host_row(connection, IP) == (host_id, IP, HOST)
+
+
+def db53():
+    with test_db() as connection:
+        host_id = create_host(connection, IP)
+
+        assert host_row(connection, IP) == (host_id, IP, None)
+
+
+def db54():
+    with test_db() as connection:
+        host_id = create_host(connection, IP, IP)
+
+        assert host_row(connection, IP) == (host_id, IP, None)
+
+        assert upsert_host(connection, IP, HOST) == host_id
+        assert upsert_host(connection, IP, IP) == host_id
+
+        assert host_row(connection, IP) == (host_id, IP, HOST)
+
+
+def db55():
+    with test_db() as connection:
+        host_id = create_host(connection, IP, HOST)
+
+        with integrity_error(
+            "SQLITE_CONSTRAINT_UNIQUE",
+            "Duplicate host"
+        ):
+            create_host(connection, IP, "Another-Host")
+
+        assert count(connection, "hosts") == 1
+        assert host_row(connection, IP) == (host_id, IP, HOST)
+
+
+def db56():
+    with test_db() as connection:
+        host_id = create_host(connection, IP, HOST)
+
+        assert update_host_hostname(
+            connection, IP, "Updated-Host"
+        ) is True
+
+        assert host_row(connection, IP) == (
+            host_id, IP, "Updated-Host"
+        )
+
+
+def db57():
+    with test_db() as connection:
+        host_id = create_host(connection, IP, HOST)
+
+        assert update_host_hostname(
+            connection, IP, None
+        ) is True
+
+        assert host_row(connection, IP) == (host_id, IP, None)
+
+        update_host_hostname(connection, IP, HOST)
+        update_host_hostname(connection, IP, IP)
+
+        assert host_row(connection, IP) == (host_id, IP, None)
+
+
+def db58():
+    with test_db() as connection:
+        assert update_host_hostname(
+            connection, IP, HOST
+        ) is False
+
+
+def db59():
+    with test_db() as connection:
+        create_host(connection, IP, HOST)
+
+        assert delete_host(connection, IP) is True
+        assert get_host_by_ip(connection, IP) is None
+        assert count(connection, "hosts") == 0
+
+
+def db60():
+    with test_db() as connection:
+        assert delete_host(connection, IP) is False
+
+
+def db61():
+    with test_db() as connection:
+        host_id = create_host(connection, IP, HOST)
+
+        save_icmp_statistics(
+            connection,
+            host_id,
+            STAMP,
+            statistics()
+        )
+
+        connection.commit()
+
+        with integrity_error(
+            "SQLITE_CONSTRAINT_FOREIGNKEY",
+            "Host with ICMP history"
+        ):
+            delete_host(connection, IP)
+
+        assert host_row(connection, IP) == (host_id, IP, HOST)
+        assert count(connection, "icmp_statistics") == 1
+
 TESTS = [
     (db01, "Connection Creation"), (db02, "Foreign Key Enforcement"),
     (db03, "Database Initialization"), (db04, "Database Initialization Idempotency"),
@@ -1085,7 +1203,12 @@ TESTS = [
     (db45, "Alert History Retrieval"), (db46, "Invalid Alert History Limit"),
     (db47, "Alert Constraints"), (db48, "Alert Transaction Rollback"),
     (db49, "Single Host Retrieval"), (db50, "Single Host Retrieval Without Hostname"),
-    (db51, "Single Host Not Found"),
+    (db51, "Single Host Not Found"), (db52, "Manual Host Creation"),
+    (db53, "Manual Host Without Hostname"), (db54, "Hostname Normalization"),
+    (db55, "Duplicate Host Rejection"), (db56, "Hostname Update"),
+    (db57, "Hostname Removal and Normalization"),(db58, "Unknown Host Update"),
+    (db59, "Host Deletion"),(db60, "Unknown Host Deletion"),
+    (db61, "Host Deletion Foreign Key Protection"),
 ]
 
 

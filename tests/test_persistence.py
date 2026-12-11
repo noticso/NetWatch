@@ -519,6 +519,62 @@ def int12():
             assert len(
                 get_icmp_history(connection, host_id)
             ) == 2
+
+
+def int13():
+    with temporary_database() as db_path:
+        with patch(
+            f"{MODULE}.resolve_hostname",
+            return_value=[IP]
+        ), patch(
+            f"{MODULE}.measure_statistics",
+            return_value=STATISTICS
+        ):
+            result = monitor_and_save(db_path, IP)
+
+        assert result == STATISTICS
+
+        with read_database(db_path) as connection:
+            hosts = get_hosts(connection)
+
+            assert len(hosts) == 1
+            assert hosts[0]["ip_address"] == IP
+            assert hosts[0]["hostname"] is None
+
+            history = get_icmp_history(
+                connection,
+                hosts[0]["id"]
+            )
+
+            assert len(history) == 1
+
+
+def int14():
+    with temporary_database() as db_path:
+        with patch(
+            f"{MODULE}.resolve_hostname",
+            return_value=[IP]
+        ), patch(
+            f"{MODULE}.measure_statistics",
+            return_value=STATISTICS
+        ):
+            monitor_and_save(db_path, HOST)
+            monitor_and_save(db_path, IP)
+
+        with read_database(db_path) as connection:
+            hosts = get_hosts(connection)
+
+            assert len(hosts) == 1
+            assert hosts[0]["ip_address"] == IP
+            assert hosts[0]["hostname"] == HOST
+
+            history = get_icmp_history(
+                connection,
+                hosts[0]["id"]
+            )
+
+            assert len(history) == 2
+
 # ============================================================
 # TEST RUNNER
 # ============================================================
@@ -536,6 +592,8 @@ TESTS = [
     (int10, "Alert Deduplication"),
     (int11, "Automatic Alert Resolution"),
     (int12, "Alert Integration Rollback"),
+    (int13, "IP Monitoring Hostname Normalization"),
+    (int14, "Hostname Preservation During IP Monitoring"),
 ]
 
 

@@ -52,7 +52,10 @@ INSERT INTO network_scan_hosts VALUES
     (1, 2, 25.0);
 """
 
-
+HOSTNAME_MIGRATION_PATH = (
+    ROOT / "data" / "migrations" /
+    "003_normalize_hostnames.sql"
+)
 # HELPERS
 
 @contextmanager
@@ -109,6 +112,61 @@ def insert_host(connection, host_id, rtt, mac, method):
         )
         VALUES (?, ?, ?, ?, ?)
     """, (1, host_id, rtt, mac, method))
+@contextmanager
+def hostname_test_db():
+    connection = sqlite3.connect(":memory:")
+
+    try:
+        schema = ROOT / "data" / "schema.sql"
+
+        connection.executescript(
+            schema.read_text(encoding="utf-8")
+        )
+
+        connection.executemany(
+            """
+            INSERT INTO hosts (id, ip_address, hostname)
+            VALUES (?, ?, ?);
+            """,
+            [
+                (1, "192.168.1.10", "192.168.1.10"),
+                (2, "192.168.1.20", "desktop-pc"),
+                (3, "192.168.1.30", None)
+            ]
+        )
+
+        connection.execute("""
+            INSERT INTO icmp_statistics (
+                host_id,
+                timestamp,
+                packets_sent,
+                packets_received,
+                rtt_min,
+                rtt_max,
+                rtt_avg
+            )
+            VALUES (1, '2026-12-10T12:00:00Z',
+                    4, 4, 10.0, 20.0, 15.0);
+        """)
+
+        connection.commit()
+
+        yield connection
+
+    finally:
+        connection.close()
+
+
+def migrate_hostnames(connection):
+    try:
+        connection.executescript(
+            HOSTNAME_MIGRATION_PATH.read_text(
+                encoding="utf-8"
+            )
+        )
+    except Exception:
+        connection.rollback()
+        raise
 
 
 # TESTS
@@ -271,6 +329,79 @@ def mig08():
         assert not connection.in_transaction
 
 
+def mig09():
+    assert HOSTNAME_MIGRATION_PATH.is_file()
+
+
+def mig10():
+    with hostname_test_db() as connection:
+        migrate_hostnames(connection)
+
+        result = connection.execute(
+            """
+            SELECT hostname
+            FROM hosts
+            WHERE id = 1;
+            """
+        ).fetchone()
+
+        assert result == (None,)
+
+        assert connection.execute("""
+            SELECT COUNT(*)
+            FROM hosts
+            WHERE hostname = ip_address;
+        """).fetchone()[0] == 0
+
+
+def mig11():
+    with hostname_test_db() as connection:
+        original_history = connection.execute(
+            "SELECT * FROM icmp_statistics;"
+        ).fetchall()
+
+        migrate_hostnames(connection)
+
+        assert connection.execute("""
+            SELECT id, hostname
+            FROM hosts
+            ORDER BY id;
+        """).fetchall() == [
+            (1, None),
+            (2, "desktop-pc"),
+            (3, None)
+        ]
+
+        assert connection.execute(
+            "SELECT * FROM icmp_statistics;"
+        ).fetchall() == original_history
+
+        assert connection.execute(
+            "PRAGMA integrity_check;"
+        ).fetchone()[0] == "ok"
+
+        assert connection.execute(
+            "PRAGMA foreign_key_check;"
+        ).fetchall() == []
+
+
+def mig12():
+    with hostname_test_db() as connection:
+        migrate_hostnames(connection)
+
+        first_result = connection.execute(
+            "SELECT * FROM hosts ORDER BY id;"
+        ).fetchall()
+
+        migrate_hostnames(connection)
+
+        second_result = connection.execute(
+            "SELECT * FROM hosts ORDER BY id;"
+        ).fetchall()
+
+        assert first_result == second_result
+        assert not connection.in_transaction
+
 # TEST REGISTRY
 
 TESTS = [
@@ -281,7 +412,11 @@ TESTS = [
     (mig05, "Foreign Key Integrity"),
     (mig06, "ARP and TCP Persistence"),
     (mig07, "Discovery Constraints"),
-    (mig08, "Database Integrity")
+    (mig08, "Database Integrity"),
+    (mig09, "Hostname Migration File Availability"),
+    (mig10, "Legacy Hostname Normalization"),
+    (mig11, "Hostname Migration Data Preservation"),
+    (mig12, "Hostname Migration Idempotency"),
 ]
 
 

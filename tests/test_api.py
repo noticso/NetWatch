@@ -2237,6 +2237,317 @@ def api105():
         )
 
 
+def api116():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            response = client.post(
+                "/hosts",
+                json={
+                    "ip_address": IP,
+                    "hostname": HOST
+                }
+            )
+
+            assert response.status_code == 201
+
+            host = response.json()
+
+            assert host["id"] > 0
+            assert host["ip_address"] == IP
+            assert host["hostname"] == HOST
+            assert host["reachability"] == "UNKNOWN"
+            assert host["severity"] is None
+
+            assert client.get(
+                f"/hosts/{IP}"
+            ).json() == host
+
+
+def api117():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            response = client.post(
+                "/hosts",
+                json={"ip_address": IP}
+            )
+
+            assert response.status_code == 201
+            assert response.json()["hostname"] is None
+
+
+def api118():
+    with temporary_database() as db_path:
+        insert_host(db_path)
+
+        with api_client(db_path) as client:
+            response = client.post(
+                "/hosts",
+                json={
+                    "ip_address": IP,
+                    "hostname": "Duplicate"
+                }
+            )
+
+            assert response.status_code == 409
+            assert response.json()["detail"] == (
+                "Host already exists"
+            )
+
+            hosts = client.get("/hosts").json()
+
+            assert len(hosts) == 1
+            assert hosts[0]["hostname"] == HOST
+
+
+def api119():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            response = client.post(
+                "/hosts",
+                json={"ip_address": "999.999.999.999"}
+            )
+
+            assert response.status_code == 422
+            assert client.get("/hosts").json() == []
+
+
+def api120():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            response = client.post(
+                "/hosts",
+                json={
+                    "ip_address": IP,
+                    "hostname": IP
+                }
+            )
+
+            assert response.status_code == 201
+            assert response.json()["hostname"] is None
+            assert client.get(
+                f"/hosts/{IP}"
+            ).json()["hostname"] is None
+
+def api121():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+
+        with api_client(db_path) as client:
+            response = client.patch(
+                f"/hosts/{IP}",
+                json={"hostname": "Updated-Host"}
+            )
+
+            assert response.status_code == 200
+            assert response.json()["id"] == host_id
+            assert response.json()["hostname"] == "Updated-Host"
+
+            assert client.get(
+                f"/hosts/{IP}"
+            ).json()["hostname"] == "Updated-Host"
+
+
+def api122():
+    with temporary_database() as db_path:
+        insert_host(db_path)
+
+        with api_client(db_path) as client:
+            response = client.patch(
+                f"/hosts/{IP}",
+                json={"hostname": None}
+            )
+
+            assert response.status_code == 200
+            assert response.json()["hostname"] is None
+
+            assert client.get(
+                f"/hosts/{IP}"
+            ).json()["hostname"] is None
+
+
+def api123():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            response = client.patch(
+                f"/hosts/{UNKNOWN_IP}",
+                json={"hostname": "Updated-Host"}
+            )
+
+            assert response.status_code == 404
+            assert response.json()["detail"] == "Host not found"
+
+
+def api124():
+    with temporary_database() as db_path:
+        insert_host(db_path)
+
+        with api_client(db_path) as client:
+            response = client.patch(
+                f"/hosts/{IP}",
+                json={}
+            )
+
+            assert response.status_code == 422
+
+            assert client.get(
+                f"/hosts/{IP}"
+            ).json()["hostname"] == HOST
+
+
+def api125():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+
+        insert_measurements(db_path, host_id)
+
+        insert_alert(
+            db_path,
+            host_id,
+            alert_type="HIGH_LATENCY",
+            severity="WARNING"
+        )
+
+        with api_client(db_path) as client:
+            response = client.patch(
+                f"/hosts/{IP}",
+                json={"hostname": "Updated-Host"}
+            )
+
+            assert response.status_code == 200
+
+            host = response.json()
+
+            assert host["id"] == host_id
+            assert host["hostname"] == "Updated-Host"
+            assert host["reachability"] == "ONLINE"
+            assert host["severity"] == "WARNING"
+
+def api126():
+    with temporary_database() as db_path:
+        insert_host(db_path)
+
+        with api_client(db_path) as client:
+            response = client.delete(f"/hosts/{IP}")
+
+            assert response.status_code == 204
+            assert response.content == b""
+
+            assert client.get(
+                f"/hosts/{IP}"
+            ).status_code == 404
+
+            assert client.get("/hosts").json() == []
+
+        with closing(get_connection(db_path)) as connection:
+            assert connection.execute(
+                "SELECT COUNT(*) FROM hosts;"
+            ).fetchone()[0] == 0
+
+
+def api127():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            response = client.delete(
+                f"/hosts/{UNKNOWN_IP}"
+            )
+
+            assert response.status_code == 404
+            assert response.json()["detail"] == "Host not found"
+
+
+def api128():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+
+        insert_measurements(db_path, host_id)
+
+        with api_client(db_path) as client:
+            response = client.delete(f"/hosts/{IP}")
+
+            assert response.status_code == 409
+            assert response.json()["detail"] == (
+                "Host has dependent records"
+            )
+
+            assert client.get(
+                f"/hosts/{IP}"
+            ).status_code == 200
+
+        with closing(get_connection(db_path)) as connection:
+            assert len(
+                get_icmp_history(connection, host_id)
+            ) == 3
+
+
+def api129():
+    with temporary_database() as db_path:
+        insert_host(db_path)
+
+        with api_client(db_path) as client:
+            for target in (IP, HOST):
+                jobs = [
+                    {
+                        "id": f"monitoring_{target}",
+                        "hostname": target,
+                        "interval": 60,
+                        "next_run_time": None
+                    }
+                ]
+
+                with patch(
+                    "api.routers.hosts.get_monitoring_jobs",
+                    return_value=jobs
+                ):
+                    response = client.delete(f"/hosts/{IP}")
+
+                assert response.status_code == 409
+                assert response.json()["detail"] == (
+                    "Host has associated monitoring jobs"
+                )
+
+                assert client.get(
+                    f"/hosts/{IP}"
+                ).status_code == 200
+
+
+def api130():
+    with temporary_database() as db_path:
+        insert_host(db_path)
+
+        insert_host(
+            db_path,
+            SECOND_IP,
+            SECOND_HOST
+        )
+
+        jobs = [
+            {
+                "id": f"monitoring_{SECOND_IP}",
+                "hostname": SECOND_IP,
+                "interval": 60,
+                "next_run_time": None
+            }
+        ]
+
+        with api_client(db_path) as client:
+            with patch(
+                "api.routers.hosts.get_monitoring_jobs",
+                return_value=jobs
+            ):
+                response = client.delete(f"/hosts/{IP}")
+
+            assert response.status_code == 204
+
+            assert client.get(
+                f"/hosts/{IP}"
+            ).status_code == 404
+
+            assert client.get(
+                f"/hosts/{SECOND_IP}"
+            ).status_code == 200
+
+            assert len(client.get("/hosts").json()) == 1
+
 # ==================== TEST RUNNER ====================
 
 TESTS = [
@@ -2357,8 +2668,25 @@ TESTS = [
     (api102, "Alert History Maximum Limit"),
     (api103, "Unknown Host Alert History"),
     (api104, "Alert History Invalid Host ID"),
-    (api105, "Alert History Invalid Limit")
-]
+    (api105, "Alert History Invalid Limit"),
+    (api116, "Manual Host Creation"),
+    (api117, "Manual Host Without Hostname"),
+    (api118, "Duplicate Host Rejection"),
+    (api119, "Invalid Host IPv4 Address"),
+    (api120, "Host Creation Hostname Normalization"),
+
+    (api121, "Host Name Update"),
+    (api122, "Host Name Removal"),
+    (api123, "Unknown Host Update"),
+    (api124, "Missing Hostname Update Field"),
+    (api125, "Host Update Status Preservation"),
+
+    (api126, "Host Deletion and Persistence"),
+    (api127, "Unknown Host Deletion"),
+    (api128, "Host Deletion History Protection"),
+    (api129, "Host Deletion Monitoring Job Protection"),
+    (api130, "Host Deletion With Unrelated Monitoring Job"),
+    ]
 
 
 def main():

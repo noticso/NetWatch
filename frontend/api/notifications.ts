@@ -1,3 +1,28 @@
+import type { AppNotification } from '../types/notification';
+
+function isNotification(value: unknown): value is AppNotification {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.id === 'number' && Number.isSafeInteger(item.id) && item.id > 0
+    && typeof item.alert_id === 'number' && Number.isSafeInteger(item.alert_id) && item.alert_id > 0
+    && (item.event_type === 'TRIGGER' || item.event_type === 'RESOLVE')
+    && typeof item.message === 'string'
+    && typeof item.created_at === 'string' && Number.isFinite(Date.parse(item.created_at))
+    && (item.read_at === null || (typeof item.read_at === 'string' && Number.isFinite(Date.parse(item.read_at))));
+}
+
+export async function getRecentNotifications(signal?: AbortSignal): Promise<AppNotification[]> {
+  const response = await fetch('/backend-api/notifications?limit=5', {
+    signal,
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error(`Unable to load notifications (HTTP ${response.status}).`);
+  const data: unknown = await response.json();
+  if (!Array.isArray(data) || !data.every(isNotification)) throw new Error('Invalid notification list.');
+  return data;
+}
+
 export async function getUnreadCount(signal?: AbortSignal): Promise<number> {
   const response = await fetch('/backend-api/notifications/unread/count', {
     signal,

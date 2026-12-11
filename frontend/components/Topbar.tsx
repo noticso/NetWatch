@@ -4,18 +4,19 @@ import ApiHealthIndicator from './ApiHealthIndicator';
 import type { ApiHealthStatus } from '../hooks/useApiHealth';
 import LiveIndicator from './LiveIndicator';
 import type { LiveStatus } from '../api/liveConnection';
-import NotificationLink from './NotificationLink';
+import NotificationMenu from './NotificationMenu';
 import type { UnreadState } from '../hooks/useUnreadNotifications';
 
 interface TopbarProps {
   apiHealth: ApiHealthStatus;
   liveStatus: LiveStatus;
   unread: UnreadState;
+  notificationRevision: number;
   menuOpen: boolean;
   onToggleMenu: () => void;
 }
 
-export default function Topbar({ apiHealth, liveStatus, unread, menuOpen, onToggleMenu }: TopbarProps) {
+export default function Topbar({ apiHealth, liveStatus, unread, notificationRevision, menuOpen, onToggleMenu }: TopbarProps) {
   return (
     <header className="border-b border-border bg-surface px-4 py-4 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -30,7 +31,7 @@ export default function Topbar({ apiHealth, liveStatus, unread, menuOpen, onTogg
           </Link>
         </div>
         <div className="flex items-center gap-2">
-          <NotificationLink unread={unread} />
+          <NotificationMenu unread={unread} revision={notificationRevision} />
           <Link to="/settings" aria-label="Settings" title="Settings" className="flex size-11 items-center justify-center rounded-md border border-border text-muted hover:text-foreground">
             <Settings size={19} aria-hidden="true" />
           </Link>

@@ -1,10 +1,49 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { getUnreadCount } from '../api/notifications.ts';
+import { getUnreadCount, getRecentNotifications } from '../api/notifications.ts';
 import { isNotificationUpdate } from '../api/liveConnection.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
+
+const notification = {
+  id: 2, alert_id: 1, event_type: 'TRIGGER', message: 'Test alert',
+  created_at: '2026-12-11T12:00:00Z', read_at: null,
+};
+
+test('loads only five recent notifications and preserves backend order and read state', async () => {
+  const items = [notification, { ...notification, id: 1, event_type: 'RESOLVE', read_at: '2026-12-11T12:01:00Z' }];
+  const controller = new AbortController();
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/backend-api/notifications?limit=5');
+    assert.equal(options.signal, controller.signal);
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.method, undefined); // GET only; opening never marks items read.
+    return Response.json(items);
+  };
+  assert.deepEqual(await getRecentNotifications(controller.signal), items);
+});
+
+test('accepts an empty notification list', async () => {
+  globalThis.fetch = async () => Response.json([]);
+  assert.deepEqual(await getRecentNotifications(), []);
+});
+
+test('rejects invalid notification fields and timestamps', async () => {
+  for (const payload of [null, {}, [null], [{ ...notification, id: '2' }],
+    [{ ...notification, event_type: 'OTHER' }], [{ ...notification, created_at: 'bad-date' }],
+    [{ ...notification, read_at: false }]]) {
+    globalThis.fetch = async () => Response.json(payload);
+    await assert.rejects(getRecentNotifications(), /Invalid notification list/);
+  }
+});
+
+test('reports notification-list HTTP and network errors', async () => {
+  globalThis.fetch = async () => new Response('', { status: 503 });
+  await assert.rejects(getRecentNotifications(), /HTTP 503/);
+  globalThis.fetch = async () => { throw new TypeError('Network failure'); };
+  await assert.rejects(getRecentNotifications(), /Network failure/);
+});
 
 test('reads the exact unread total, including zero, without caching', async () => {
   const controller = new AbortController();

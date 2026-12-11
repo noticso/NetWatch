@@ -22,3 +22,14 @@ export function getAlertHistory(hostId: number, limit = 100, signal?: AbortSigna
     query: { host_id: hostId, limit }, signal, action: 'load alert history', validate: arrayOf(isAlertHistoryEntry),
   });
 }
+
+export interface AcknowledgeResult { alert_id: number; acknowledged_at: string }
+
+/** 404 means the alert is resolved, already acknowledged or missing. */
+export function acknowledgeAlert(alertId: number, signal?: AbortSignal): Promise<AcknowledgeResult> {
+  if (!isId(alertId)) return Promise.reject(new Error('Invalid alert ID.'));
+  return apiRequest(`/alerts/${alertId}/acknowledge`, {
+    method: 'POST', signal, action: 'acknowledge the alert',
+    validate: (value): value is AcknowledgeResult => isRecord(value) && value.alert_id === alertId && isTimestamp(value.acknowledged_at),
+  });
+}

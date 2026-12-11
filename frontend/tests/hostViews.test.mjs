@@ -1,23 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { highestSeverity, reachabilityOf } from '../utils/hostStatus.ts';
 import { filterAndSortHosts } from '../utils/hostFilters.ts';
 import { mapWithConcurrency } from '../utils/concurrency.ts';
 import { formatMs, formatPercent, formatRelative } from '../utils/format.ts';
 
 const measurement = (received, extra = {}) => ({ id: 1, host_id: 1, timestamp: '2026-12-11T10:00:00Z', packets_sent: 4, packets_received: received, packets_lost: 4 - received, packet_loss: (4 - received) * 25, rtt_min: 1, rtt_max: 3, rtt_avg: 2, ...extra });
-const alert = (severity) => ({ id: 1, host_id: 1, alert_type: 'X', severity, triggered_at: '2026-12-11T10:00:00Z', acknowledged_at: null });
 
-test('keeps reachability and alert severity independent', () => {
-  assert.equal(reachabilityOf(measurement(1)), 'ONLINE');
-  assert.equal(reachabilityOf(measurement(0)), 'OFFLINE');
-  assert.equal(reachabilityOf(null), 'UNKNOWN');
-  assert.equal(highestSeverity([alert('WARNING'), alert('CRITICAL')]), 'CRITICAL');
-  assert.equal(highestSeverity([alert('WARNING')]), 'WARNING');
-  assert.equal(highestSeverity([]), null);
-});
-
-const item = (id, ip, hostname, reachability, latest, severity = null) => ({ host: { id, ip_address: ip, hostname }, reachability, severity, activeAlertCount: severity ? 1 : 0, latest });
+const item = (id, ip, hostname, reachability, latest, severity = null) => ({ host: { id, ip_address: ip, hostname, reachability, severity }, latest });
 const items = [
   item(1, '192.168.1.10', 'nas', 'ONLINE', measurement(4, { rtt_avg: 5 })),
   item(2, '192.168.1.2', null, 'UNKNOWN', null),

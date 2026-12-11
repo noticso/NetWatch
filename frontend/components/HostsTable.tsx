@@ -44,8 +44,9 @@ export default function HostsTable({ items, sort, onSort }: Props) {
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {items.map(({ host, reachability, severity, activeAlertCount, latest }) => {
-            const display = reachabilityDisplay[reachability];
+          {items.map(({ host, latest }) => {
+            const display = reachabilityDisplay[host.reachability];
+            const { severity } = host;
             return (
               <tr key={host.id} className="hover:bg-background/50">
                 <td className="px-4 py-3 font-mono whitespace-nowrap sm:px-6">{host.ip_address}</td>
@@ -53,7 +54,7 @@ export default function HostsTable({ items, sort, onSort }: Props) {
                 <td className="px-4 py-3 sm:px-6"><StatusBadge tone={display.tone} label={display.label} /></td>
                 <td className="px-4 py-3 sm:px-6">
                   {severity
-                    ? <StatusBadge tone={severityDisplay[severity].tone} label={`${severityDisplay[severity].label}${activeAlertCount > 1 ? ` · ${activeAlertCount}` : ''}`} />
+                    ? <StatusBadge tone={severityDisplay[severity].tone} label={severityDisplay[severity].label} />
                     : <span className="text-muted">None</span>}
                 </td>
                 <td className="px-4 py-3 font-mono whitespace-nowrap tabular-nums sm:px-6">{formatMs(latest?.rtt_avg)}</td>

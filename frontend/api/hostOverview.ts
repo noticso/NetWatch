@@ -1,37 +1,33 @@
 import type { Host } from '../types/host';
 import type { ICMPMeasurement } from '../types/history';
 import { getHosts } from './hosts.ts';
-import { getActiveAlerts } from './alerts.ts';
 import { getICMPHistory } from './history.ts';
 import { mapWithConcurrency } from '../utils/concurrency.ts';
-import { highestSeverity, reachabilityOf, type AlertSeverity, type Reachability } from '../utils/hostStatus.ts';
 
-/** Host row as consumed by the UI. Pages depend only on this shape. */
+export type LatestMeasurement = Pick<ICMPMeasurement, 'timestamp' | 'packets_received' | 'packet_loss' | 'rtt_avg'>;
+
+/** Host row for tables: backend host status plus the latest latency/loss figures. */
 export interface HostOverview {
   host: Host;
-  reachability: Reachability;
-  severity: AlertSeverity | null;
-  activeAlertCount: number;
   /** null when the host has never been measured. */
-  latest: Pick<ICMPMeasurement, 'timestamp' | 'packets_received' | 'packet_loss' | 'rtt_avg'> | null;
+  latest: LatestMeasurement | null;
 }
 
-// TEMPORARY ADAPTER — the backend (steps 14.23–14.30) will expose host status
-// directly. Until then this is the only place that assembles it: one request
-// for hosts, one for active alerts, and the latest measurement per host with
-// bounded concurrency. Replace the body with the new endpoint when available.
+/**
+ * GET /hosts carries reachability and severity but not latency or packet loss,
+ * so the latest ICMP measurement is still read per host (bounded concurrency)
+ * for the views that display those figures.
+ */
 export async function getHostOverviews(signal?: AbortSignal): Promise<HostOverview[]> {
-  const [hosts, alerts] = await Promise.all([getHosts(signal), getActiveAlerts(signal)]);
+  const hosts = await getHosts(signal);
   const latest = await mapWithConcurrency(hosts, 6, (host) =>
     getICMPHistory(host.id, 1, signal).then((items) => items[0] ?? null));
-  return hosts.map((host, index) => {
-    const hostAlerts = alerts.filter((alert) => alert.host_id === host.id);
-    return {
-      host,
-      latest: latest[index],
-      reachability: reachabilityOf(latest[index]),
-      severity: highestSeverity(hostAlerts),
-      activeAlertCount: hostAlerts.length,
-    };
-  });
+  return hosts.map((host, index) => ({ host, latest: latest[index] }));
+}
+
+/** Applies a fresh GET /hosts (status only) while keeping already loaded measurements. */
+export function mergeHostStatus(items: HostOverview[], hosts: Host[]): HostOverview[] | null {
+  const latest = new Map(items.map((item) => [item.host.id, item.latest]));
+  if (hosts.some((host) => !latest.has(host.id))) return null; // new hosts need their measurement
+  return hosts.map((host) => ({ host, latest: latest.get(host.id) ?? null }));
 }

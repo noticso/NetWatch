@@ -10,7 +10,7 @@ import StatusBadge from '../components/ui/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import useAsync from '../hooks/useAsync';
 import { formatAlertType, formatDateTime, formatMs, formatPercent } from '../utils/format';
-import { highestSeverity, reachabilityDisplay, reachabilityOf, severityDisplay } from '../utils/hostStatus';
+import { reachabilityDisplay, severityDisplay } from '../utils/hostStatus';
 
 import { isIPv4 } from '../utils/validation';
 
@@ -23,8 +23,8 @@ const td = 'px-4 py-3 sm:px-6';
 
 function Detail({ data }: { data: HostDetail }) {
   const latest = data.measurements[0] ?? null;
-  const reachability = reachabilityDisplay[reachabilityOf(latest)];
-  const severity = highestSeverity(data.activeAlerts);
+  const reachability = reachabilityDisplay[data.host.reachability];
+  const { severity } = data.host;
   const chronological = [...data.measurements].reverse();
 
   return (

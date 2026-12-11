@@ -1,21 +1,19 @@
 import type { HostOverview } from '../api/hostOverview';
 import type { ICMPUpdate } from '../api/liveEvents';
 import type { ICMPMeasurement } from '../types/history';
-import { reachabilityOf } from './hostStatus.ts';
 
 /**
- * Applies an ICMP_UPDATE to the host rows. Returns null when the host is not
- * known yet (the caller should re-read it via REST). Older events never
- * overwrite a newer measurement.
+ * Applies an ICMP_UPDATE's figures to the host rows. Reachability is not
+ * derived here: the caller re-reads GET /hosts, which owns that rule.
+ * Returns null when the host is unknown. Older events never overwrite newer data.
  */
 export function applyICMPUpdate(items: HostOverview[], update: ICMPUpdate): HostOverview[] | null {
   const index = items.findIndex((item) => item.host.id === update.host_id);
   if (index === -1) return null;
   const current = items[index];
   if (current.latest && Date.parse(current.latest.timestamp) >= Date.parse(update.timestamp)) return items;
-  const latest = { timestamp: update.timestamp, ...update.statistics };
   const next = [...items];
-  next[index] = { ...current, latest, reachability: reachabilityOf(latest) };
+  next[index] = { ...current, latest: { timestamp: update.timestamp, ...update.statistics } };
   return next;
 }
 

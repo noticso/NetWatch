@@ -3,7 +3,9 @@ import { apiRequest, arrayOf, isId, isNullableString, isRecord } from './client.
 
 function isHost(value: unknown): value is Host {
   return isRecord(value) && isId(value.id) && typeof value.ip_address === 'string'
-    && isNullableString(value.hostname);
+    && isNullableString(value.hostname)
+    && (value.reachability === 'ONLINE' || value.reachability === 'OFFLINE' || value.reachability === 'UNKNOWN')
+    && (value.severity === null || value.severity === 'WARNING' || value.severity === 'CRITICAL');
 }
 
 export function getHosts(signal?: AbortSignal): Promise<Host[]> {

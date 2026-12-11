@@ -24,16 +24,16 @@ function compareNullable(a: number | string | null, b: number | string | null): 
 
 export function filterAndSortHosts(items: HostOverview[], query: HostQuery): HostOverview[] {
   const term = query.search.trim().toLowerCase();
-  const filtered = items.filter(({ host, reachability, severity }) =>
-    (query.reachability === 'all' || reachability === query.reachability)
-    && (query.severity === 'all' || (severity ?? 'none') === query.severity)
+  const filtered = items.filter(({ host }) =>
+    (query.reachability === 'all' || host.reachability === query.reachability)
+    && (query.severity === 'all' || (host.severity ?? 'none') === query.severity)
     && (!term || host.ip_address.includes(term) || (host.hostname ?? '').toLowerCase().includes(term)));
   const value = (item: HostOverview): number | string | null => {
     switch (query.sort) {
       case 'ip': return ipValue(item.host.ip_address);
       case 'hostname': return item.host.hostname?.toLowerCase() ?? null;
-      case 'reachability': return reachabilityOrder[item.reachability];
-      case 'severity': return severityOrder(item.severity);
+      case 'reachability': return reachabilityOrder[item.host.reachability];
+      case 'severity': return severityOrder(item.host.severity);
       case 'latency': return item.latest?.rtt_avg ?? null;
       case 'loss': return item.latest?.packet_loss ?? null;
       case 'checked': return item.latest ? Date.parse(item.latest.timestamp) : null;

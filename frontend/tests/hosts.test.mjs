@@ -6,7 +6,7 @@ const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 
 test('requests the host endpoint and preserves nullable hostnames', async () => {
-  const hosts = [{ id: 1, ip_address: '192.0.2.1', hostname: null }];
+  const hosts = [{ id: 1, ip_address: '192.0.2.1', hostname: null, reachability: 'UNKNOWN', severity: null }];
   const controller = new AbortController();
   globalThis.fetch = async (url, options) => {
     assert.equal(url, '/backend-api/hosts');
@@ -28,7 +28,9 @@ test('rejects unsuccessful HTTP responses', async () => {
 });
 
 test('rejects incompatible response shapes instead of showing an empty list', async () => {
-  for (const payload of [{ hosts: [] }, [null], [{ id: '1', ip_address: '192.0.2.1', hostname: null }]]) {
+  for (const payload of [{ hosts: [] }, [null], [{ id: '1', ip_address: '192.0.2.1', hostname: null, reachability: 'ONLINE', severity: null }],
+    [{ id: 1, ip_address: '192.0.2.1', hostname: null }], [{ id: 1, ip_address: '192.0.2.1', hostname: null, reachability: 'UP', severity: null }],
+    [{ id: 1, ip_address: '192.0.2.1', hostname: null, reachability: 'ONLINE', severity: 'INFO' }]]) {
     globalThis.fetch = async () => Response.json(payload);
     await assert.rejects(getHosts(), /invalid host list/);
   }

@@ -42,7 +42,7 @@ export default function MonitoredTargetsTable({ rows, selectedHostId, checking, 
         <tbody className="divide-y divide-border">
           {rows.map(({ job, overview }) => {
             const latest = overview?.latest ?? null;
-            const reach = reachabilityDisplay[overview?.reachability ?? 'UNKNOWN'];
+            const reach = reachabilityDisplay[overview?.host.reachability ?? 'UNKNOWN'];
             const selected = overview !== null && overview.host.id === selectedHostId;
             return (
               <tr key={job.id} className={selected ? 'bg-primary/5' : 'hover:bg-background/50'}>
@@ -51,7 +51,7 @@ export default function MonitoredTargetsTable({ rows, selectedHostId, checking, 
                   {overview && overview.host.ip_address !== job.hostname && <span className="ml-2 text-xs text-muted">{overview.host.ip_address}</span>}
                 </td>
                 <td className={td}><StatusBadge tone={reach.tone} label={reach.label} /></td>
-                <td className={td}>{overview?.severity ? <StatusBadge {...severityDisplay[overview.severity]} /> : <span className="text-muted">None</span>}</td>
+                <td className={td}>{overview?.host.severity ? <StatusBadge {...severityDisplay[overview.host.severity]} /> : <span className="text-muted">None</span>}</td>
                 <td className={`${td} font-mono tabular-nums`}>{formatMs(latest?.rtt_avg)}</td>
                 <td className={`${td} font-mono tabular-nums`}>{latest ? formatPercent(latest.packet_loss) : '—'}</td>
                 <td className={`${td} text-muted`}>{latest ? <time dateTime={latest.timestamp} title={formatDateTime(latest.timestamp)}>{formatRelative(latest.timestamp)}</time> : 'Waiting for first run'}</td>

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { parseLiveEvent } from '../api/liveEvents.ts';
 import { applyICMPUpdate, appendMeasurement, toMeasurement } from '../utils/liveUpdates.ts';
+import { mergeHostStatus } from '../api/hostOverview.ts';
 import { validateInterval, validateTarget } from '../utils/validation.ts';
 import { createMonitoringJob, deleteMonitoringJob, getMonitoringJobs } from '../api/scheduler.ts';
 import { runICMPCheck } from '../api/monitoring.ts';
@@ -24,12 +25,20 @@ test('parses ICMP and alert events and ignores malformed or other messages', () 
   }
 });
 
-const row = (latest) => ({ host: { id: 1, ip_address: '192.0.2.1', hostname: null }, reachability: 'UNKNOWN', severity: 'WARNING', activeAlertCount: 1, latest });
+const host = (id, reachability = 'UNKNOWN', severity = 'WARNING') => ({ id, ip_address: `192.0.2.${id}`, hostname: null, reachability, severity });
+const row = (latest) => ({ host: host(1), latest });
 
-test('applies a newer ICMP update without touching alert severity', () => {
+test('applies live figures but leaves backend-owned status untouched', () => {
   const next = applyICMPUpdate([row(null)], update('2026-12-11T10:00:00Z', 1, { ...stats, packets_received: 0, packet_loss: 100 }));
-  assert.equal(next[0].reachability, 'OFFLINE');
-  assert.equal(next[0].severity, 'WARNING');
+  assert.equal(next[0].latest.packet_loss, 100);
+  assert.deepEqual(next[0].host, host(1));
+});
+
+test('merges fresh host status while keeping loaded measurements', () => {
+  const latest = { timestamp: '2026-12-11T10:00:00Z', packets_received: 0, packet_loss: 100, rtt_avg: null };
+  const merged = mergeHostStatus([{ host: host(1), latest }], [host(1, 'OFFLINE', 'CRITICAL')]);
+  assert.deepEqual(merged, [{ host: host(1, 'OFFLINE', 'CRITICAL'), latest }]);
+  assert.equal(mergeHostStatus([{ host: host(1), latest }], [host(1), host(2)]), null);
 });
 
 test('never lets an older event overwrite a newer measurement', () => {

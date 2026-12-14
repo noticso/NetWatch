@@ -1842,10 +1842,10 @@ def api87():
                 "tcp_scan_id": scan_id,
                 "port": 22,
                 "status": "open",
-                "banner": "SSH-2.0-OpenSSH"
+                "banner": "SSH-2.0-OpenSSH",
+                "service": "ssh"
             }
         ]
-
         with api_client(db_path) as client:
             check_response(
                 client.get(
@@ -1883,14 +1883,16 @@ def api88():
                 "tcp_scan_id": scan_id,
                 "port": 443,
                 "status": "closed",
-                "banner": None
+                "banner": None,
+                "service": None
             },
             {
                 "id": second_id,
                 "tcp_scan_id": scan_id,
                 "port": 22,
                 "status": "open",
-                "banner": "SSH-2.0-OpenSSH"
+                "banner": "SSH-2.0-OpenSSH",
+                "service": "ssh"
             }
         ]
 

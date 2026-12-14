@@ -42,6 +42,7 @@ class TCPScanResultResponse(BaseModel):
     port: int
     status: str
     banner: str | None
+    service: str | None
 
 
 class LatestICMPSummaryResponse(BaseModel):

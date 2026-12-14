@@ -663,7 +663,8 @@ def db33():
                 "tcp_scan_id": scan_id,
                 "port": port["port"],
                 "status": port["status"],
-                "banner": port["banner"]
+                "banner": port["banner"],
+                "service": port["service"].lower() if port["service"] is not None else None
             }
             for result_id, port in zip(result_ids, TCP_PORTS)
         ]

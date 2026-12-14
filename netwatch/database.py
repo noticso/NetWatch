@@ -1,6 +1,6 @@
 import sqlite3
 from datetime import datetime, timezone
-
+from .services import get_service_name
 
 def get_connection(db_path: str, check_same_thread: bool = True) -> sqlite3.Connection:
     connection = sqlite3.connect(db_path, check_same_thread=check_same_thread)
@@ -192,7 +192,8 @@ def get_tcp_scan_results(connection: sqlite3.Connection, scan_id: int) -> list[d
                 "tcp_scan_id": row[1],
                 "port": row[2],
                 "status": row[3],
-                "banner": row[4]
+                "banner": row[4],
+                "service":  get_service_name(row[2]) if row[3] == "open" else None
             }
             for row in fetch_results
         ]

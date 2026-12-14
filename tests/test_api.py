@@ -453,7 +453,31 @@ def check_mocked_post(
                     json=payload
                 )
 
-                check_response(response, expected)
+                expected_response = expected
+
+                if target == DISCOVERY_TARGET:
+                    expected_response = [
+                        {
+                            "hostname": None,
+                            **host
+                        }
+                        for host in expected
+                    ]
+
+                elif target == ADVANCED_DISCOVERY_TARGET:
+                    expected_response = [
+                        {
+                            "hostname": None,
+                            "vendor": None,
+                            **host
+                        }
+                        for host in expected
+                    ]
+
+                check_response(
+                    response,
+                    expected_response
+                )
 
                 expected_kwargs = {}
 
@@ -467,7 +491,6 @@ def check_mocked_post(
                     *expected_args,
                     **expected_kwargs
                 )
-
 
 def check_history_limit(
     url,

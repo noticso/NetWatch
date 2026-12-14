@@ -5,6 +5,8 @@ from .icmp import measure_rtt
 from .tcp import check_tcp_port, discover_tcp_host
 from .services import identify_service
 from .interfaces import get_primary_network
+from .dns import resolve_ip
+from .oui import identify_vendor
 
 def get_subnet_hosts(subnet: str) -> list[str]:
     try:
@@ -39,7 +41,7 @@ def discover_hosts(
             if rtt is not None:
                 index, host = futures[future]
                 results[index] = {
-                      "ip" : host,
+                      "ip" : host,   
                       "rtt" : rtt
                 }
         return [result for result in results if result is not None]
@@ -125,4 +127,25 @@ def get_remaining_hosts(
             remaining_hosts.append(host)
     return remaining_hosts
     
-    
+def enrich_discovered_hosts(
+    hosts: list[dict],
+    max_workers: int = 20
+) -> list[dict]:
+    if hosts == []:
+        return []
+    futures = {}
+    results = [None]*len(hosts)
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for index, host in enumerate(hosts):
+            future = executor.submit(resolve_ip, host["ip"])
+            futures[future] = (index,host)
+        for future in as_completed(futures):
+            hostname = future.result()
+            index, host = futures[future]
+            results[index] = {
+                **host,
+                "hostname": hostname,
+                "vendor": identify_vendor(host.get("mac"))
+            }
+    return [result for result in results if result is not None]
+

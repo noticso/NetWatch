@@ -9,6 +9,7 @@ class LocalDiscoveryRequest(BaseModel):
 class DiscoveredHostResponse(BaseModel):
     ip: str
     rtt: float
+    hostname: str | None = None
 
 Port = Annotated[int, Field(ge=1, le=65535)]
 
@@ -19,4 +20,6 @@ class AdvancedDiscoveredHostResponse(BaseModel):
     ip: str
     mac: str | None
     rtt: float | None
+    hostname: str | None = None
+    vendor: str | None = None
     discovery_method: Literal["ICMP", "ARP", "TCP"]

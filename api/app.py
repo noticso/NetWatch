@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 
 from api.config import get_db_path
-from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications, websocket
+from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications, websocket, network
 from contextlib import asynccontextmanager
 from netwatch.scheduler import (
     create_scheduler,
@@ -88,6 +88,10 @@ tags_metadata = [
     {
     "name": "Notifications",
     "description": "In-app notifications, unread counters and notification read management."
+    },
+    {
+    "name": "Network",
+    "description": "Local network interfaces and primary network information"
     }
 ]
 
@@ -128,6 +132,8 @@ app.include_router(tcp.router)
 app.include_router(scheduler.router)
 app.include_router(notifications.router)
 app.include_router(websocket.router)
+app.include_router(network.router)
+
 @app.get("/health")
 async def health_check():
     return {

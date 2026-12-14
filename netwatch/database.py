@@ -58,7 +58,7 @@ def save_network_scan(connection: sqlite3.Connection, timestamp: str, subnet: st
         raise RuntimeError("Failed to retrieve network scan ID after insertion")
     parameters = []
     for host in hosts:
-        host_id = upsert_host(connection, host["ip"])
+        host_id = upsert_host(connection, host["ip"], host.get("hostname"))
         parameters.append((network_scan_id, host_id, host["rtt"], host.get("mac"), host.get("discovery_method", "ICMP")))
     insert_hosts_query = connection.executemany("INSERT INTO network_scan_hosts (network_scan_id,host_id,rtt,mac_address,discovery_method)VALUES (?, ?, ?, ?,?);", parameters)
     insert_hosts_query.close()

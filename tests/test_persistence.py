@@ -188,13 +188,43 @@ def int02():
 
 def int03():
     with temporary_database() as db_path:
-        with patch(f"{MODULE}.discover_hosts", return_value=HOSTS) as discover:
-            result = discover_and_save(db_path, SUBNET)
 
-            discover.assert_called_once_with(SUBNET, 1.0, 20)
+        with (
+            patch(
+                f"{MODULE}.discover_hosts",
+                return_value=HOSTS
+            ) as discover,
+            patch(
+                "netwatch.discovery.resolve_ip",
+                return_value=None
+            ),
+            patch(
+                "netwatch.discovery.identify_vendor",
+                return_value=None
+            )
+        ):
+            result = discover_and_save(
+                db_path,
+                SUBNET
+            )
 
-        assert result == HOSTS, \
-            "Returned hosts must match discovered hosts"
+            discover.assert_called_once_with(
+                SUBNET,
+                1.0,
+                20
+            )
+
+        expected = [
+            {
+                **host,
+                "hostname": None,
+                "vendor": None
+            }
+            for host in HOSTS
+        ]
+
+        assert result == expected, \
+            "Returned hosts must match enriched hosts"
 
         with read_database(db_path) as connection:
             scans = get_network_scans(connection)
@@ -211,16 +241,21 @@ def int03():
             assert scans[0]["max_workers"] == 20, \
                 "Incorrect saved worker count"
 
-            hosts = get_network_scan_hosts(connection, scans[0]["id"])
+            hosts = get_network_scan_hosts(
+                connection,
+                scans[0]["id"]
+            )
 
             actual = [
-                {"ip": host["ip_address"], "rtt": host["rtt"]}
+                {
+                    "ip": host["ip_address"],
+                    "rtt": host["rtt"]
+                }
                 for host in hosts
             ]
 
             assert actual == HOSTS, \
                 "Saved hosts must match discovered hosts"
-
 
 # ============================================================
 # INT-04 — Empty Network Scan

@@ -11,6 +11,12 @@ def get_active_interfaces() -> list[dict]:
         if not info.isup:
             continue
         iface_addresses = addresses.get(iface, [])
+        mac_address = None
+        for address in iface_addresses:
+            if address.family == psutil.AF_LINK:
+                mac_address = address.address
+                break
+
         for address in iface_addresses:
             if address.family == socket.AF_INET:
                 if address.netmask is not None:
@@ -20,7 +26,10 @@ def get_active_interfaces() -> list[dict]:
                     interfaces.append({
                         "name": iface,
                         "ip_address" : str(ip),
-                        "netmask": address.netmask
+                        "netmask": address.netmask,
+                        "mac_address": mac_address,
+                        "speed": info.speed,
+                        "mtu": info.mtu
                     })
     return interfaces
 
@@ -34,9 +43,7 @@ def get_local_networks() -> list[dict]:
         )
         networks.append(
             {
-                "name": interface["name"],
-                "ip_address": interface["ip_address"],
-                "netmask": interface["netmask"],
+                **interface,
                 "subnet": str(network)
             }
         )
@@ -59,3 +66,4 @@ def get_primary_network() -> dict | None:
         if network["ip_address"] == ip:
             return network
     return None 
+

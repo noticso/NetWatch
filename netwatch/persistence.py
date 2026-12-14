@@ -3,7 +3,7 @@ from netwatch.alerts import process_alerts
 from netwatch.arp import validate_arp_subnet, validate_local_network
 from .dns import resolve_hostname
 from .icmp import measure_statistics
-from .discovery import discover_hosts, get_subnet_hosts, scan_host
+from .discovery import discover_hosts, enrich_discovered_hosts, get_subnet_hosts, scan_host
 from .database import (
     get_connection,
     get_utc_timestamp,
@@ -84,6 +84,7 @@ def discover_and_save(db_path: str, subnet: str, timeout: float = 1.0, max_worke
     if not get_subnet_hosts(subnet):
         raise ValueError("Invalid or unsupported subnet")
     hosts = discover_hosts(subnet, timeout, max_workers)
+    hosts = enrich_discovered_hosts(hosts, max_workers)
     timestamp = get_utc_timestamp()
     connection = get_connection(db_path)
     try:
@@ -129,7 +130,15 @@ def discover_advanced_and_save(
 ) -> list[dict]:
     if not validate_local_network(source_ip, local_subnet) or not validate_arp_subnet(subnet, local_subnet):
         raise ValueError("Invalid subnet or local network configuration")
-    hosts = discover_advanced(subnet, local_subnet, source_ip, timeout, max_workers, tcp_ports)
+    hosts = discover_advanced(
+        subnet,
+        local_subnet,
+        source_ip,
+        timeout,
+        max_workers,
+        tcp_ports
+    )
+    hosts = enrich_discovered_hosts(hosts, max_workers)
     timestamp = get_utc_timestamp()
     connection = get_connection(db_path)
     try:

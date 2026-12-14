@@ -428,8 +428,17 @@ def adv10():
 def adv11():
     with temporary_database() as path:
 
-        with mocked_persistence() as discover:
-
+        with (
+            mocked_persistence() as discover,
+            patch(
+                "netwatch.discovery.resolve_ip",
+                return_value=None
+            ),
+            patch(
+                "netwatch.discovery.identify_vendor",
+                return_value=None
+            )
+        ):
             result = discover_advanced_and_save(
                 path,
                 SUBNET,
@@ -437,7 +446,16 @@ def adv11():
                 SOURCE_IP
             )
 
-            assert result == EXPECTED
+            expected = [
+                {
+                    **host,
+                    "hostname": None,
+                    "vendor": None
+                }
+                for host in EXPECTED
+            ]
+
+            assert result == expected
             discover.assert_called_once()
 
         with read_database(path) as connection:
@@ -462,8 +480,6 @@ def adv11():
             ]
 
             assert normalized == EXPECTED
-
-
 def adv12():
     with (
         patch(

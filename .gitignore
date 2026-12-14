@@ -227,3 +227,7 @@ __marimo__/
 *.db-journal
 *.db-wal
 *.db-shm
+
+# IEEE OUI database
+data/oui.txt
+data/oui_download.txt

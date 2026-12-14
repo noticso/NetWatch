@@ -1,18 +1,15 @@
 import { useMemo, useState } from 'react';
 import StatusBadge from '../ui/StatusBadge';
 import type { PortRow } from '../../types/tcp';
-import { countByStatus, portStatusDisplay, serviceName } from '../../utils/portStatus';
+import { countByStatus, portStatusDisplay, serviceDisplay } from '../../utils/portStatus';
 
 const th = 'px-4 py-3 font-medium whitespace-nowrap';
 const td = 'px-4 py-3';
 
-interface Props {
-  rows: PortRow[];
-  /** False for stored history, which does not record service names yet. */
-  serviceAvailable: boolean;
-}
+interface Props { rows: PortRow[] }
 
-export default function PortResultsTable({ rows, serviceAvailable }: Props) {
+/** Same table for live scans, the scan history and the host detail page. */
+export default function PortResultsTable({ rows }: Props) {
   const [onlyOpen, setOnlyOpen] = useState(false);
   const counts = countByStatus(rows);
   const visible = useMemo(() => [...rows].filter((row) => !onlyOpen || row.status.toLowerCase() === 'open').sort((a, b) => a.port - b.port), [rows, onlyOpen]);
@@ -42,13 +39,14 @@ export default function PortResultsTable({ rows, serviceAvailable }: Props) {
             <tbody className="divide-y divide-border">
               {visible.map((row) => {
                 const status = portStatusDisplay(row.status);
+                const service = serviceDisplay(row.service);
                 return (
                   <tr key={row.port}>
                     <td className={`${td} font-mono tabular-nums`}>{row.port}</td>
                     <td className={td}>TCP</td>
                     <td className={td} title={status.hint}><StatusBadge tone={status.tone} label={status.label} /></td>
                     <td className={`${td} whitespace-nowrap`}>
-                      {serviceAvailable ? (serviceName(row.service) ?? <span className="text-muted">Unknown</span>) : <span className="text-muted" title="Service names are not stored in scan history yet.">Not recorded</span>}
+                      {service.known ? service.label : <span className="text-muted">{service.label}</span>}
                     </td>
                     <td className={`${td} max-w-md truncate font-mono text-xs text-muted`} title={row.banner ?? undefined}>{row.banner ?? '—'}</td>
                   </tr>
@@ -58,7 +56,7 @@ export default function PortResultsTable({ rows, serviceAvailable }: Props) {
           </table>
         </div>
       )}
-      {serviceAvailable && <p className="mt-2 text-xs text-muted">Service names are the conventional assignment for each port and do not prove which software is running. An open port is not a vulnerability by itself.</p>}
+      <p className="mt-2 text-xs text-muted">Service names are the conventional assignment for each port and do not prove which software is running. An open port is not a vulnerability by itself.</p>
     </>
   );
 }

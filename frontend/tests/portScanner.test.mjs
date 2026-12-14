@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { runTCPScan, validateScanTimeout } from '../api/tcp.ts';
-import { countByStatus, portStatusDisplay, serviceName } from '../utils/portStatus.ts';
+import { countByStatus, portStatusDisplay, serviceDisplay } from '../utils/portStatus.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -38,6 +38,20 @@ test('distinguishes open, closed and unanswered ports without guessing', () => {
   assert.equal(portStatusDisplay('weird').label, 'weird');
   assert.equal(portStatusDisplay('unknown').label, 'Not verifiable');
   assert.deepEqual(countByStatus([{ status: 'open' }, { status: 'timeout' }, { status: 'TIMEOUT' }, { status: 'unknown' }, { status: 'x' }]), { open: 1, closed: 0, timeout: 2, unknown: 1, other: 1 });
-  assert.equal(serviceName('unknown'), null);
-  assert.equal(serviceName('ssh'), 'ssh');
+  assert.deepEqual(serviceDisplay('ssh'), { label: 'ssh', known: true });
+  assert.deepEqual(serviceDisplay('unknown'), { label: 'Unknown', known: false });
+  assert.deepEqual(serviceDisplay(null), { label: '—', known: false });
+});
+
+test('stored TCP results carry the backend service name, null when not open', async (t) => {
+  const { getTCPScanResults } = await import('../api/history.ts');
+  const rows = [
+    { id: 1, tcp_scan_id: 3, port: 22, status: 'open', banner: 'SSH-2.0', service: 'ssh' },
+    { id: 2, tcp_scan_id: 3, port: 9999, status: 'open', banner: null, service: 'unknown' },
+    { id: 3, tcp_scan_id: 3, port: 81, status: 'closed', banner: null, service: null },
+  ];
+  t.mock.method(globalThis, 'fetch', async () => Response.json(rows));
+  assert.deepEqual((await getTCPScanResults(3)).map((r) => r.service), ['ssh', 'unknown', null]);
+  t.mock.method(globalThis, 'fetch', async () => Response.json([{ ...rows[0], service: 1 }]));
+  await assert.rejects(getTCPScanResults(3));
 });

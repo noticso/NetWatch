@@ -49,7 +49,7 @@ export default function PortScannerPage() {
         <section aria-labelledby="result-title" className="mt-8">
           <h2 id="result-title" className="mb-1 text-lg font-semibold">Result · <span className="font-mono">{result.response.host}</span></h2>
           <p className="mb-4 text-sm text-muted">{result.response.ports.length} ports checked</p>
-          <PortResultsTable rows={result.response.ports} serviceAvailable />
+          <PortResultsTable rows={result.response.ports} />
         </section>
       )}
 

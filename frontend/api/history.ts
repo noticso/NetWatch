@@ -45,7 +45,7 @@ export function getTCPScans(hostId: number, limit = 100, signal?: AbortSignal): 
 
 function isTCPResult(value: unknown): value is TCPScanResult {
   return isRecord(value) && isId(value.id) && isId(value.tcp_scan_id) && isCount(value.port)
-    && typeof value.status === 'string' && isNullableString(value.banner);
+    && typeof value.status === 'string' && isNullableString(value.banner) && isNullableString(value.service);
 }
 
 export function getTCPScanResults(scanId: number, signal?: AbortSignal): Promise<TCPScanResult[]> {

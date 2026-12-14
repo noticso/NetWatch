@@ -11,6 +11,7 @@ import { getHostDetail, type HostDetail } from '../api/hostDetail';
 import { LatencyChart, PacketLossChart } from '../components/charts/MeasurementCharts';
 import Button from '../components/ui/Button';
 import MetricCard from '../components/ui/MetricCard';
+import PortResultsTable from '../components/scanner/PortResultsTable';
 import PageHeader from '../components/ui/PageHeader';
 import StatusBadge from '../components/ui/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
@@ -99,25 +100,7 @@ function Detail({ data, job }: { data: HostDetail; job: MonitoringJob | null | u
         {!data.latestScan ? <EmptyState title="No port scans for this host" description="Use the Port Scanner to check its services." /> : (
           <>
             <p className="mb-3 text-sm text-muted">Scanned {formatDateTime(data.latestScan.scan.timestamp)} · timeout {data.latestScan.scan.timeout}s</p>
-            {data.latestScan.results.length === 0 ? <EmptyState title="The scan stored no port results" /> : (
-              <div className="relative overflow-x-auto rounded-lg border border-border bg-surface">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border text-muted">
-                    <tr><th scope="col" className={th}>Port</th><th scope="col" className={th}>Protocol</th><th scope="col" className={th}>Status</th><th scope="col" className={th}>Banner</th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {data.latestScan.results.map((result) => (
-                      <tr key={result.id}>
-                        <td className={`${td} font-mono`}>{result.port}</td>
-                        <td className={td}>TCP</td>
-                        <td className={td}><StatusBadge tone={result.status.toLowerCase() === 'open' ? 'success' : 'unknown'} label={result.status} /></td>
-                        <td className={`${td} max-w-md truncate font-mono text-muted`} title={result.banner ?? undefined}>{result.banner ?? '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            {data.latestScan.results.length === 0 ? <EmptyState title="The scan stored no port results" /> : <PortResultsTable rows={data.latestScan.results} />}
           </>
         )}
       </Section>

@@ -2,5 +2,5 @@
 export interface TCPPortResult { port: number; status: string; service: string | null; banner: string | null }
 export interface TCPScanResponse { host: string; ports: TCPPortResult[] }
 
-/** Display row shared by fresh scans and stored history (which has no service name yet). */
+/** Display row shared by fresh scans and stored history. */
 export interface PortRow { port: number; status: string; service: string | null; banner: string | null }

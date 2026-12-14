@@ -22,7 +22,12 @@ export function countByStatus(rows: { status: string }[]) {
   return counts;
 }
 
-/** The backend uses the literal "unknown" when no conventional service name exists. */
-export function serviceName(service: string | null): string | null {
-  return service && service.toLowerCase() !== 'unknown' ? service : null;
+/**
+ * Service column text. null means not applicable (port not open); the backend's
+ * literal "unknown" means open but without a conventional name.
+ */
+export function serviceDisplay(service: string | null): { label: string; known: boolean } {
+  if (service === null) return { label: '—', known: false };
+  if (service.toLowerCase() === 'unknown') return { label: 'Unknown', known: false };
+  return { label: service, known: true };
 }

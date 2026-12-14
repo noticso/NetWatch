@@ -38,4 +38,6 @@ export interface TCPScanResult {
   port: number;
   status: string;
   banner: string | null;
+  /** Conventional name for an open port, "unknown" if none; null when the port is not open. */
+  service: string | null;
 }

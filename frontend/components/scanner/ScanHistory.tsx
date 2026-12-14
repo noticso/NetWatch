@@ -17,7 +17,7 @@ function ScanResults({ scanId }: { scanId: number }) {
   if (state.status === 'loading') return <LoadingState label="Loading scan results…" />;
   if (state.status === 'error') return <ErrorState error={state.error} title="Unable to load scan results" onRetry={reload} />;
   if (state.data.length === 0) return <EmptyState title="This scan stored no port results" />;
-  return <PortResultsTable rows={state.data.map((row) => ({ ...row, service: null }))} serviceAvailable={false} />;
+  return <PortResultsTable rows={state.data} />;
 }
 
 export default function ScanHistory({ hosts, revision, focusTarget }: { hosts: HostOverview[]; revision: number; focusTarget: string | null }) {

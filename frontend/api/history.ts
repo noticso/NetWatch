@@ -1,4 +1,4 @@
-import type { ICMPMeasurement, TCPScan, TCPScanResult } from '../types/history';
+import type { ICMPMeasurement, LatestICMPSummary, TCPScan, TCPScanResult } from '../types/history';
 import { apiRequest, arrayOf, isCount, isId, isNullableNumber, isNullableString, isRecord, isTimestamp } from './client.ts';
 
 function checkLimit(limit: number) {
@@ -10,6 +10,17 @@ function isMeasurement(value: unknown): value is ICMPMeasurement {
     && isCount(value.packets_sent) && isCount(value.packets_received) && isCount(value.packets_lost)
     && typeof value.packet_loss === 'number' && isNullableNumber(value.rtt_min)
     && isNullableNumber(value.rtt_max) && isNullableNumber(value.rtt_avg);
+}
+
+const isLatestSummary = (value: unknown): value is LatestICMPSummary =>
+  isRecord(value) && isId(value.host_id) && typeof value.ip_address === 'string'
+  && (value.timestamp === null || isTimestamp(value.timestamp))
+  && isNullableNumber(value.rtt_min) && isNullableNumber(value.rtt_max) && isNullableNumber(value.rtt_avg)
+  && isNullableNumber(value.packet_loss);
+
+/** Latest ICMP figures of every registered host in one request (ordered by host_id). */
+export function getLatestICMPSummary(signal?: AbortSignal): Promise<LatestICMPSummary[]> {
+  return apiRequest('/history/icmp/latest', { signal, action: 'load the latest ICMP results', validate: arrayOf(isLatestSummary) });
 }
 
 /** Newest first, as returned by the backend. */

@@ -13,7 +13,7 @@ export function applyICMPUpdate(items: HostOverview[], update: ICMPUpdate): Host
   const current = items[index];
   if (current.latest && Date.parse(current.latest.timestamp) >= Date.parse(update.timestamp)) return items;
   const next = [...items];
-  next[index] = { ...current, latest: { timestamp: update.timestamp, ...update.statistics } };
+  next[index] = { ...current, latest: { timestamp: update.timestamp, packet_loss: update.statistics.packet_loss, rtt_avg: update.statistics.rtt_avg } };
   return next;
 }
 

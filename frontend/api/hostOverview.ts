@@ -1,10 +1,10 @@
 import type { Host } from '../types/host';
-import type { ICMPMeasurement } from '../types/history';
+import type { LatestICMPSummary } from '../types/history';
 import { getHosts } from './hosts.ts';
-import { getICMPHistory } from './history.ts';
-import { mapWithConcurrency } from '../utils/concurrency.ts';
+import { getLatestICMPSummary } from './history.ts';
 
-export type LatestMeasurement = Pick<ICMPMeasurement, 'timestamp' | 'packets_received' | 'packet_loss' | 'rtt_avg'>;
+/** Latest stored figures shown in tables. rtt_avg null means no reply. */
+export interface LatestMeasurement { timestamp: string; packet_loss: number; rtt_avg: number | null }
 
 /** Host row for tables: backend host status plus the latest latency/loss figures. */
 export interface HostOverview {
@@ -13,16 +13,21 @@ export interface HostOverview {
   latest: LatestMeasurement | null;
 }
 
-/**
- * GET /hosts carries reachability and severity but not latency or packet loss,
- * so the latest ICMP measurement is still read per host (bounded concurrency)
- * for the views that display those figures.
- */
+/** A summary without timestamp (or loss) is a host never measured: no figures, not zeros. */
+export function toLatestMeasurement(item: LatestICMPSummary | undefined): LatestMeasurement | null {
+  if (!item || item.timestamp === null || item.packet_loss === null) return null;
+  return { timestamp: item.timestamp, packet_loss: item.packet_loss, rtt_avg: item.rtt_avg };
+}
+
+/** Joins GET /hosts (reachability, severity) with GET /history/icmp/latest by host_id. */
+export function joinLatest(hosts: Host[], summary: LatestICMPSummary[]): HostOverview[] {
+  const byHost = new Map(summary.map((item) => [item.host_id, item]));
+  return hosts.map((host) => ({ host, latest: toLatestMeasurement(byHost.get(host.id)) }));
+}
+
 export async function getHostOverviews(signal?: AbortSignal): Promise<HostOverview[]> {
-  const hosts = await getHosts(signal);
-  const latest = await mapWithConcurrency(hosts, 6, (host) =>
-    getICMPHistory(host.id, 1, signal).then((items) => items[0] ?? null));
-  return hosts.map((host, index) => ({ host, latest: latest[index] }));
+  const [hosts, summary] = await Promise.all([getHosts(signal), getLatestICMPSummary(signal)]);
+  return joinLatest(hosts, summary);
 }
 
 /** Applies a fresh GET /hosts (status only) while keeping already loaded measurements. */

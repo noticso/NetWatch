@@ -9,9 +9,14 @@ export type DiscoveryMode = 'standard' | 'advanced';
 
 const field = `${inputField} font-mono`;
 
-interface Props { running: boolean; onRun: (mode: DiscoveryMode, options: DiscoveryOptions) => void }
+interface Props {
+  running: boolean;
+  onRun: (mode: DiscoveryMode, options: DiscoveryOptions) => void;
+  /** Primary subnet detected by the backend, which is what discovery scans. */
+  subnet: string | null;
+}
 
-export default function DiscoveryForm({ running, onRun }: Props) {
+export default function DiscoveryForm({ running, onRun, subnet }: Props) {
   const [mode, setMode] = useState<DiscoveryMode>('standard');
   const [timeout, setTimeoutValue] = useState('1');
   const [workers, setWorkers] = useState('20');
@@ -42,7 +47,12 @@ export default function DiscoveryForm({ running, onRun }: Props) {
   return (
     <form onSubmit={submit} noValidate className="rounded-lg border border-border bg-surface p-5">
       <h2 className="font-medium">Scan the local network</h2>
-      <p className="mt-1 text-sm text-muted">The backend detects its own LAN automatically. Only scan networks you are authorized to analyze.</p>
+      <p className="mt-1 text-sm text-muted">
+        {subnet
+          ? <>Target: <span className="font-mono text-foreground">{subnet}</span>, the primary network detected by the backend.</>
+          : 'The backend scans the primary network it detects.'}
+        {' '}Only scan networks you are authorized to analyze.
+      </p>
       <div role="group" aria-label="Discovery mode" className="mt-4 flex flex-col gap-2 sm:flex-row">
         {modeButton('standard', 'Standard', 'ICMP echo sweep of the local subnet.')}
         {modeButton('advanced', 'Advanced', 'ICMP, then ARP and TCP for hosts that ignore ping. Reports MAC addresses.')}

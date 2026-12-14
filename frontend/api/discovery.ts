@@ -17,12 +17,15 @@ export function validateDiscoveryOptions({ timeout, maxWorkers, tcpPorts }: Disc
   return null;
 }
 
+// hostname/vendor default to null on the backend; tolerate a missing key as null.
+const isOptionalString = (value: unknown) => value === undefined || isNullableString(value);
 const isMethod = (value: unknown): value is DiscoveryMethod => value === 'ICMP' || value === 'ARP' || value === 'TCP';
 const isDiscovered = (value: unknown): value is DiscoveredHost =>
-  isRecord(value) && typeof value.ip === 'string' && typeof value.rtt === 'number';
+  isRecord(value) && typeof value.ip === 'string' && typeof value.rtt === 'number' && isOptionalString(value.hostname);
 const isAdvanced = (value: unknown): value is AdvancedDiscoveredHost =>
   isRecord(value) && typeof value.ip === 'string' && isNullableString(value.mac)
-  && isNullableNumber(value.rtt) && isMethod(value.discovery_method);
+  && isNullableNumber(value.rtt) && isOptionalString(value.hostname) && isOptionalString(value.vendor)
+  && isMethod(value.discovery_method);
 
 // A full /24 sweep can take minutes; the request is synchronous on the backend.
 const DISCOVERY_TIMEOUT_MS = 10 * 60 * 1000;

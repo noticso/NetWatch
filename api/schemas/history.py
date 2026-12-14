@@ -42,3 +42,13 @@ class TCPScanResultResponse(BaseModel):
     port: int
     status: str
     banner: str | None
+
+
+class LatestICMPSummaryResponse(BaseModel):
+    host_id: int
+    ip_address: str
+    timestamp: str | None    
+    rtt_min: float | None
+    rtt_max: float | None
+    rtt_avg: float | None
+    packet_loss: float | None

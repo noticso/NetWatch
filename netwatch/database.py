@@ -539,6 +539,7 @@ def create_host(
         raise RuntimeError("Failed to retrieve host ID after insertion")
 
     return host_id
+
 def update_host_hostname(
     connection: sqlite3.Connection,
     ip_address: str,
@@ -577,6 +578,7 @@ def save_monitoring_job(
         (host_id, interval)
     )
     insert_query.close()
+
 def get_saved_monitoring_jobs(
     connection: sqlite3.Connection
 ) -> list[dict]:
@@ -640,3 +642,43 @@ def delete_saved_monitoring_job(
         return delete_query.rowcount == 1
     finally:
         delete_query.close()
+
+def get_latest_icmp_summary(connection: sqlite3.Connection) -> list[dict]:
+    select_query = connection.execute('''WITH ranked_measurements AS (
+        SELECT *,
+            ROW_NUMBER() OVER (
+                PARTITION BY host_id
+                ORDER BY timestamp DESC, id DESC
+            ) AS rn
+        FROM icmp_statistics
+    )
+    SELECT
+        h.id AS host_id,
+        h.ip_address,
+        m.timestamp,
+        m.rtt_min,
+        m.rtt_max,
+        m.rtt_avg,
+        100.0 * (m.packets_sent - m.packets_received)
+            / m.packets_sent AS packet_loss
+    FROM hosts AS h
+    LEFT JOIN ranked_measurements AS m
+        ON h.id = m.host_id AND m.rn = 1
+    ORDER BY h.id;''')
+    try:
+        fetched_results = select_query.fetchall()
+        results = [
+            {
+                "host_id" : row[0],
+                "ip_address" : row[1],
+                "timestamp" : row[2],
+                "rtt_min" : row[3],
+                "rtt_max" : row[4],
+                "rtt_avg" : row[5],
+                "packet_loss" : row[6]
+            }
+            for row in fetched_results    
+        ]
+    finally:
+        select_query.close()
+    return results

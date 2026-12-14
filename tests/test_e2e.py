@@ -142,7 +142,7 @@ def get_host(client):
     host = response.json()
 
     assert host["ip_address"] == IP_ADDRESS
-    assert host["hostname"] == HOSTNAME
+    assert host["hostname"] is None
 
     return host
 

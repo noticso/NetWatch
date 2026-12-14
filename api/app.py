@@ -1,7 +1,12 @@
 from fastapi import FastAPI
+
+from api.config import get_db_path
 from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications, websocket
 from contextlib import asynccontextmanager
-from netwatch.scheduler import create_scheduler
+from netwatch.scheduler import (
+    create_scheduler,
+    restore_monitoring_jobs
+)
 from .websocket_manager import ConnectionManager
 import asyncio
 from .event_dispatcher import EventDispatcher
@@ -88,14 +93,20 @@ tags_metadata = [
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
-    scheduler = create_scheduler()
+    db_path = get_db_path()
+    scheduler = create_scheduler(db_path)
     app.state.scheduler = scheduler
-    scheduler.start()
+    scheduler.start(paused=True)
     try:
         app.state.connection_manager = ConnectionManager()
         loop = asyncio.get_running_loop()
         event_dispatcher = EventDispatcher(app.state.connection_manager, loop)
         app.state.event_dispatcher = event_dispatcher
+       
+        restore_monitoring_jobs(
+            scheduler, db_path, event_dispatcher.dispatch
+        )
+        scheduler.resume()
         yield
     finally:
         scheduler.shutdown(wait=True)

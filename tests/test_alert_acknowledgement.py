@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -75,8 +76,9 @@ def api_client(db_path):
     ] = override_get_db_connection
 
     try:
-        with TestClient(app) as client:
-            yield client
+        with patch("api.app.get_db_path", return_value=db_path):
+            with TestClient(app) as client:
+                yield client
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(previous)

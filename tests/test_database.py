@@ -26,7 +26,13 @@ from netwatch.database import (
     get_host_by_ip,
     create_host,
     update_host_hostname,
-    delete_host
+    delete_host,
+    save_monitoring_job,
+    get_saved_monitoring_jobs,
+    update_monitoring_job_interval,
+    update_monitoring_job_paused,
+    update_monitoring_job_last_run,
+    delete_saved_monitoring_job
 )
 
 SCHEMA = str(Path(__file__).resolve().parent.parent / "data" / "schema.sql")
@@ -40,7 +46,8 @@ TABLES = {
     "alert_states",
     "alerts",
     "alert_config",
-    "notifications"
+    "notifications",
+    "monitoring_jobs",
 }
 IP, HOST = "192.168.1.10", "Test-Host"
 STAMP = "2026-12-09T16:30:00.000Z"
@@ -136,7 +143,20 @@ def tcp_results(connection, scan_id):
         "WHERE tcp_scan_id = ? ORDER BY id",
         (scan_id,)
     )
+@contextmanager
+def monitoring_test_db():
+    with TemporaryDirectory() as directory:
+        db_path = str(Path(directory) / "monitoring.db")
 
+        schema = str(
+            Path(__file__).resolve().parent.parent
+            / "data" / "schema.sql"
+        )
+
+        initialize_database(db_path, schema)
+
+        with closing(get_connection(db_path)) as connection:
+            yield connection
 
 TCP_PORTS = [
     {"port": 22, "status": "open", "service": "SSH", "banner": "SSH-2.0-OpenSSH"},
@@ -1177,6 +1197,414 @@ def db61():
         assert host_row(connection, IP) == (host_id, IP, HOST)
         assert count(connection, "icmp_statistics") == 1
 
+def db62():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        assert get_saved_monitoring_jobs(connection) == [
+            {
+                "host_id": host_id,
+                "ip_address": IP,
+                "hostname": HOST,
+                "interval": 60,
+                "paused": False,
+                "last_run_time": None
+            }
+        ]
+
+
+def db63():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+        save_monitoring_job(connection, host_id, 120)
+
+        jobs = get_saved_monitoring_jobs(connection)
+
+        assert len(jobs) == 1
+        assert jobs[0]["interval"] == 120
+
+
+def db64():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        update_monitoring_job_paused(
+            connection, host_id, True
+        )
+
+        update_monitoring_job_last_run(
+            connection, host_id, STAMP
+        )
+
+        save_monitoring_job(connection, host_id, 120)
+
+        job = get_saved_monitoring_jobs(connection)[0]
+
+        assert job["interval"] == 120
+        assert job["paused"] is True
+        assert job["last_run_time"] == STAMP
+
+
+def db65():
+    with test_db() as connection:
+        assert get_saved_monitoring_jobs(connection) == []
+
+
+def db66():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        assert update_monitoring_job_interval(
+            connection, host_id, 180
+        ) is True
+
+        job = get_saved_monitoring_jobs(connection)[0]
+
+        assert job["interval"] == 180
+
+
+def db67():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        assert update_monitoring_job_paused(
+            connection, host_id, True
+        ) is True
+
+        assert get_saved_monitoring_jobs(
+            connection
+        )[0]["paused"] is True
+
+        assert update_monitoring_job_paused(
+            connection, host_id, False
+        ) is True
+
+        assert get_saved_monitoring_jobs(
+            connection
+        )[0]["paused"] is False
+
+
+def db68():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        assert update_monitoring_job_last_run(
+            connection, host_id, STAMP
+        ) is True
+
+        job = get_saved_monitoring_jobs(connection)[0]
+
+        assert job["last_run_time"] == STAMP
+
+
+def db69():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        assert delete_saved_monitoring_job(
+            connection, host_id
+        ) is True
+
+        assert get_saved_monitoring_jobs(connection) == []
+
+        assert get_host_by_ip(connection, IP) is not None
+
+
+def db70():
+    with test_db() as connection:
+        assert update_monitoring_job_interval(
+            connection, 999, 120
+        ) is False
+
+        assert update_monitoring_job_paused(
+            connection, 999, True
+        ) is False
+
+        assert update_monitoring_job_last_run(
+            connection, 999, STAMP
+        ) is False
+
+        assert delete_saved_monitoring_job(
+            connection, 999
+        ) is False
+
+
+def db71():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        connection.commit()
+
+        for interval in (0, -1, 9, 86401):
+            with integrity_error(
+                "SQLITE_CONSTRAINT_CHECK",
+                f"Invalid monitoring interval: {interval}"
+            ):
+                save_monitoring_job(
+                    connection, host_id, interval
+                )
+
+            connection.rollback()
+
+        assert get_saved_monitoring_jobs(connection) == []
+
+
+def db72():
+    with test_db() as connection:
+        with integrity_error(
+            "SQLITE_CONSTRAINT_FOREIGNKEY",
+            "Monitoring job with unknown host"
+        ):
+            save_monitoring_job(connection, 999, 60)
+
+        assert get_saved_monitoring_jobs(connection) == []
+
+
+def db73():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        connection.commit()
+
+        with integrity_error(
+            "SQLITE_CONSTRAINT_FOREIGNKEY",
+            "Host with associated monitoring job"
+        ):
+            delete_host(connection, IP)
+
+        assert get_host_by_ip(connection, IP) is not None
+        assert len(get_saved_monitoring_jobs(connection)) == 1
+
+
+def db74():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        connection.commit()
+
+        save_monitoring_job(connection, host_id, 60)
+
+        connection.rollback()
+
+        assert get_saved_monitoring_jobs(connection) == []
+
+        assert get_host_by_ip(connection, IP) is not None
+
+
+def db75():
+    with temporary_path() as db_path:
+        initialize_database(db_path, SCHEMA)
+
+        with closing(get_connection(db_path)) as connection:
+            host_id = upsert_host(connection, IP, HOST)
+
+            save_monitoring_job(connection, host_id, 60)
+
+            update_monitoring_job_paused(
+                connection, host_id, True
+            )
+
+            update_monitoring_job_last_run(
+                connection, host_id, STAMP
+            )
+
+            connection.commit()
+
+        with closing(get_connection(db_path)) as connection:
+            jobs = get_saved_monitoring_jobs(connection)
+
+            assert len(jobs) == 1
+
+            job = jobs[0]
+
+            assert job["host_id"] == host_id
+            assert job["ip_address"] == IP
+            assert job["hostname"] == HOST
+            assert job["interval"] == 60
+            assert job["paused"] is True
+            assert job["last_run_time"] == STAMP
+
+
+def db76():
+    with test_db() as connection:
+        first_id = upsert_host(connection, IP, HOST)
+
+        second_id = upsert_host(
+            connection,
+            "192.168.1.20",
+            "Second-Host"
+        )
+
+        save_monitoring_job(connection, first_id, 60)
+        save_monitoring_job(connection, second_id, 120)
+
+        update_monitoring_job_interval(
+            connection, first_id, 180
+        )
+
+        update_monitoring_job_paused(
+            connection, first_id, True
+        )
+
+        jobs = {
+            job["host_id"]: job
+            for job in get_saved_monitoring_jobs(connection)
+        }
+
+        assert len(jobs) == 2
+
+        assert jobs[first_id]["interval"] == 180
+        assert jobs[first_id]["paused"] is True
+
+        assert jobs[second_id]["interval"] == 120
+        assert jobs[second_id]["paused"] is False
+
+
+def db77():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 10)
+
+        assert get_saved_monitoring_jobs(
+            connection
+        )[0]["interval"] == 10
+
+        save_monitoring_job(connection, host_id, 86400)
+
+        assert get_saved_monitoring_jobs(
+            connection
+        )[0]["interval"] == 86400
+
+
+def db78():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        connection.commit()
+
+        for paused in (-1, 2, 10):
+            with integrity_error(
+                "SQLITE_CONSTRAINT_CHECK",
+                f"Invalid paused value: {paused}"
+            ):
+                connection.execute(
+                    """
+                    UPDATE monitoring_jobs
+                    SET paused = ?
+                    WHERE host_id = ?
+                    """,
+                    (paused, host_id)
+                ).close()
+
+            connection.rollback()
+
+        assert get_saved_monitoring_jobs(
+            connection
+        )[0]["paused"] is False
+
+
+def db79():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        update_host_hostname(
+            connection,
+            IP,
+            "Renamed-Host"
+        )
+
+        job = get_saved_monitoring_jobs(connection)[0]
+
+        assert job["host_id"] == host_id
+        assert job["ip_address"] == IP
+        assert job["hostname"] == "Renamed-Host"
+
+
+def db80():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        connection.commit()
+
+        update_monitoring_job_interval(
+            connection, host_id, 180
+        )
+
+        update_monitoring_job_paused(
+            connection, host_id, True
+        )
+
+        update_monitoring_job_last_run(
+            connection, host_id, STAMP
+        )
+
+        connection.rollback()
+
+        job = get_saved_monitoring_jobs(connection)[0]
+
+        assert job["interval"] == 60
+        assert job["paused"] is False
+        assert job["last_run_time"] is None
+
+
+def db81():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP, HOST)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        connection.commit()
+
+        assert delete_saved_monitoring_job(
+            connection, host_id
+        ) is True
+
+        assert get_saved_monitoring_jobs(connection) == []
+
+        connection.rollback()
+
+        jobs = get_saved_monitoring_jobs(connection)
+
+        assert len(jobs) == 1
+        assert jobs[0]["host_id"] == host_id
+        assert jobs[0]["interval"] == 60
+
+
+def db82():
+    with test_db() as connection:
+        host_id = upsert_host(connection, IP)
+
+        save_monitoring_job(connection, host_id, 60)
+
+        job = get_saved_monitoring_jobs(connection)[0]
+
+        assert job["host_id"] == host_id
+        assert job["ip_address"] == IP
+        assert job["hostname"] is None
+
 TESTS = [
     (db01, "Connection Creation"), (db02, "Foreign Key Enforcement"),
     (db03, "Database Initialization"), (db04, "Database Initialization Idempotency"),
@@ -1208,7 +1636,17 @@ TESTS = [
     (db55, "Duplicate Host Rejection"), (db56, "Hostname Update"),
     (db57, "Hostname Removal and Normalization"),(db58, "Unknown Host Update"),
     (db59, "Host Deletion"),(db60, "Unknown Host Deletion"),
-    (db61, "Host Deletion Foreign Key Protection"),
+    (db61, "Host Deletion Foreign Key Protection"), (db62, "Monitoring Job Creation"),
+    (db63, "Monitoring Job Upsert"), (db64, "Monitoring Job State Preservation"),
+    (db65, "Empty Monitoring Job List"), (db66, "Monitoring Job Interval Update"),
+    (db67, "Monitoring Job Pause and Resume"), (db68, "Monitoring Job Last Execution"),
+    (db69, "Monitoring Job Deletion"), (db70, "Unknown Monitoring Job Operations"),
+    (db71, "Monitoring Job Interval Constraints"), (db72, "Monitoring Job Foreign Key"),
+    (db73, "Monitored Host Deletion Protection"), (db74, "Monitoring Job Rollback"),
+    (db75, "Monitoring Job Persistence"),    (db76, "Monitoring Job Isolation"),
+    (db77, "Monitoring Job Interval Boundaries"), (db78, "Monitoring Job Paused Constraints"),
+    (db79, "Monitoring Job Hostname Synchronization"), (db80, "Monitoring Job Update Rollback"),
+    (db81, "Monitoring Job Deletion Rollback"), (db82, "Monitoring Job Without Hostname"),
 ]
 
 

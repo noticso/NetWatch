@@ -561,3 +561,82 @@ def delete_host(
         return delete_query.rowcount == 1
     finally:
         delete_query.close()
+
+def save_monitoring_job(
+    connection: sqlite3.Connection,
+    host_id: int,
+    interval: int
+) -> None:
+    insert_query = connection.execute(
+        """
+        INSERT INTO monitoring_jobs (host_id, interval)
+        VALUES (?, ?)
+        ON CONFLICT(host_id) DO UPDATE
+        SET interval = excluded.interval;
+        """,
+        (host_id, interval)
+    )
+    insert_query.close()
+def get_saved_monitoring_jobs(
+    connection: sqlite3.Connection
+) -> list[dict]:
+    select_query = connection.execute("SELECT monitoring_jobs.host_id,hosts.ip_address,hosts.hostname,monitoring_jobs.interval,monitoring_jobs.paused,monitoring_jobs.last_run_time FROM monitoring_jobs JOIN hosts ON hosts.id = monitoring_jobs.host_id ORDER BY monitoring_jobs.host_id;")
+    try:
+        fetch_results = select_query.fetchall()
+        res = [
+            {
+                "host_id": row[0],
+                "ip_address": row[1],
+                "hostname": row[2],
+                "interval": row[3],
+                "paused": bool(row[4]),
+                "last_run_time":  row[5]
+            }
+            for row in fetch_results
+        ]
+    finally:
+        select_query.close()
+    return res
+
+def update_monitoring_job_interval(
+    connection: sqlite3.Connection,
+    host_id: int,
+    interval: int
+) -> bool:
+    update_query = connection.execute("UPDATE monitoring_jobs SET interval = ? WHERE host_id = ?;", (interval, host_id))
+    try:
+        return update_query.rowcount == 1
+    finally:
+        update_query.close()
+
+def update_monitoring_job_paused(
+    connection: sqlite3.Connection,
+    host_id: int,
+    paused: bool
+) -> bool:
+    update_query = connection.execute("UPDATE monitoring_jobs SET paused = ? WHERE host_id = ?;", (paused, host_id))
+    try: 
+        return update_query.rowcount == 1
+    finally:
+        update_query.close()
+
+def update_monitoring_job_last_run(
+    connection: sqlite3.Connection,
+    host_id: int,
+    timestamp: str
+) -> bool:
+    update_query = connection.execute("UPDATE monitoring_jobs SET last_run_time = ? WHERE host_id = ?;", (timestamp, host_id))
+    try: 
+        return update_query.rowcount == 1
+    finally:
+        update_query.close()
+
+def delete_saved_monitoring_job(
+    connection: sqlite3.Connection,
+    host_id: int
+) -> bool:
+    delete_query = connection.execute("DELETE FROM monitoring_jobs WHERE host_id = ?;", (host_id,))
+    try:
+        return delete_query.rowcount == 1
+    finally:
+        delete_query.close()

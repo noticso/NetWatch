@@ -8,6 +8,14 @@ class MonitoringJobRequest(BaseModel):
 
 class MonitoringJobResponse(BaseModel):
     id: str
-    hostname: str
+    host_id: int
+    ip_address: str
+    hostname: str | None
     interval: int
+    paused: bool
+    last_run_time: str | None
     next_run_time: str | None
+
+class MonitoringJobUpdateRequest(BaseModel):
+    interval: Annotated[int, Field(ge=10, le=86400)]
+

@@ -1,19 +1,17 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from ipaddress import IPv4Address
-from netwatch.database import get_hosts_with_status
-from ..schemas.hosts import HostResponse
-from api.dependencies import DatabaseDependency
+from api.dependencies import DatabaseDependency, SchedulerDependency
 import sqlite3
-from fastapi import Response
 from netwatch.database import (
     create_host,
     update_host_hostname,
     delete_host,
-    get_host_by_ip
+    get_host_by_ip,
+    get_hosts_with_status
 )
 from netwatch.scheduler import get_monitoring_jobs
-from ..schemas.hosts import HostCreateRequest, HostUpdateRequest
-from api.dependencies import SchedulerDependency
+from ..schemas.hosts import HostCreateRequest, HostUpdateRequest,HostResponse
+from api.config import get_db_path
 router = APIRouter(
     prefix="/hosts",
     tags=["Hosts"]
@@ -77,8 +75,8 @@ def remove_host(
 ) -> Response:
    try:
       host = get_host(ip_address, connection)
-      for job in get_monitoring_jobs(scheduler):
-         if job["hostname"] in (str(ip_address), host["hostname"]):
+      for job in get_monitoring_jobs(scheduler, get_db_path()):
+          if job["host_id"] == host["id"]:
             raise HTTPException(
                status_code=409,
                detail="Host has associated monitoring jobs"

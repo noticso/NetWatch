@@ -56,6 +56,72 @@ HOSTNAME_MIGRATION_PATH = (
     ROOT / "data" / "migrations" /
     "003_normalize_hostnames.sql"
 )
+MONITORING_MIGRATION_PATH = (
+    ROOT / "data" / "migrations" /
+    "004_monitoring_jobs.sql"
+)
+
+
+@contextmanager
+def monitoring_migration_db():
+    connection = sqlite3.connect(":memory:")
+
+    try:
+        connection.executescript(
+            (ROOT / "data" / "schema.sql").read_text(
+                encoding="utf-8"
+            )
+        )
+
+        connection.execute("DROP TABLE monitoring_jobs")
+
+        connection.executemany(
+            """
+            INSERT INTO hosts (id, ip_address, hostname)
+            VALUES (?, ?, ?)
+            """,
+            [
+                (1, "192.168.1.10", "desktop-pc"),
+                (2, "192.168.1.20", "server"),
+                (3, "192.168.1.30", None)
+            ]
+        )
+
+        connection.execute("""
+            INSERT INTO icmp_statistics (
+                host_id,
+                timestamp,
+                packets_sent,
+                packets_received,
+                rtt_min,
+                rtt_max,
+                rtt_avg
+            )
+            VALUES (
+                1, '2026-12-10T12:00:00.000Z',
+                4, 4, 10.0, 20.0, 15.0
+            )
+        """)
+
+        connection.commit()
+
+        yield connection
+
+    finally:
+        connection.close()
+
+
+def migrate_monitoring_jobs(connection):
+    try:
+        connection.executescript(
+            MONITORING_MIGRATION_PATH.read_text(
+                encoding="utf-8"
+            )
+        )
+    except Exception:
+        connection.rollback()
+        raise
+
 # HELPERS
 
 @contextmanager
@@ -401,6 +467,392 @@ def mig12():
 
         assert first_result == second_result
         assert not connection.in_transaction
+def mig13():
+    assert MONITORING_MIGRATION_PATH.is_file(), (
+        "Monitoring jobs migration file not found"
+    )
+
+
+def mig14():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        tables = {
+            row[0]
+            for row in connection.execute("""
+                SELECT name
+                FROM sqlite_master
+                WHERE type = 'table'
+            """).fetchall()
+        }
+
+        assert "monitoring_jobs" in tables
+
+        columns = connection.execute(
+            "PRAGMA table_info(monitoring_jobs)"
+        ).fetchall()
+
+        assert [row[1] for row in columns] == [
+            "host_id",
+            "interval",
+            "paused",
+            "last_run_time"
+        ]
+
+        column_types = {
+            row[1]: row[2]
+            for row in columns
+        }
+
+        assert column_types == {
+            "host_id": "INTEGER",
+            "interval": "INTEGER",
+            "paused": "INTEGER",
+            "last_run_time": "TEXT"
+        }
+
+        assert columns[0][5] == 1, (
+            "host_id must be the primary key"
+        )
+
+
+def mig15():
+    with monitoring_migration_db() as connection:
+        original_hosts = connection.execute("""
+            SELECT *
+            FROM hosts
+            ORDER BY id
+        """).fetchall()
+
+        original_history = connection.execute("""
+            SELECT *
+            FROM icmp_statistics
+            ORDER BY id
+        """).fetchall()
+
+        migrate_monitoring_jobs(connection)
+
+        assert connection.execute("""
+            SELECT *
+            FROM hosts
+            ORDER BY id
+        """).fetchall() == original_hosts
+
+        assert connection.execute("""
+            SELECT *
+            FROM icmp_statistics
+            ORDER BY id
+        """).fetchall() == original_history
+
+        assert connection.execute("""
+            SELECT COUNT(*)
+            FROM monitoring_jobs
+        """).fetchone()[0] == 0
+
+
+def mig16():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        connection.execute("""
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval,
+                paused,
+                last_run_time
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            1,
+            60,
+            1,
+            "2026-12-10T12:00:00.000Z"
+        ))
+
+        connection.commit()
+
+        original_jobs = connection.execute("""
+            SELECT *
+            FROM monitoring_jobs
+            ORDER BY host_id
+        """).fetchall()
+
+        migrate_monitoring_jobs(connection)
+        migrate_monitoring_jobs(connection)
+
+        assert connection.execute("""
+            SELECT *
+            FROM monitoring_jobs
+            ORDER BY host_id
+        """).fetchall() == original_jobs
+
+        assert not connection.in_transaction
+
+
+def mig17():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        connection.execute("""
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval
+            )
+            VALUES (?, ?)
+        """, (1, 60))
+
+        connection.commit()
+
+        job = connection.execute("""
+            SELECT
+                host_id,
+                interval,
+                paused,
+                last_run_time
+            FROM monitoring_jobs
+        """).fetchone()
+
+        assert job == (1, 60, 0, None)
+
+
+def mig18():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        expect_integrity_error(
+            connection,
+            """
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval
+            )
+            VALUES (?, ?)
+            """,
+            (999, 60)
+        )
+
+        foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(monitoring_jobs)"
+        ).fetchall()
+
+        assert any(
+            row[2] == "hosts"
+            and row[3] == "host_id"
+            and row[4] == "id"
+            for row in foreign_keys
+        )
+
+        assert connection.execute(
+            "PRAGMA foreign_keys"
+        ).fetchone()[0] == 1
+
+
+def mig19():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        for interval in (
+            -60,
+            -1,
+            0,
+            1,
+            9,
+            86401,
+            100000
+        ):
+            expect_integrity_error(
+                connection,
+                """
+                INSERT INTO monitoring_jobs (
+                    host_id,
+                    interval
+                )
+                VALUES (?, ?)
+                """,
+                (1, interval)
+            )
+
+        connection.execute("""
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval
+            )
+            VALUES (?, ?)
+        """, (1, 10))
+
+        connection.execute("""
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval
+            )
+            VALUES (?, ?)
+        """, (2, 86400))
+
+        connection.commit()
+
+        assert connection.execute("""
+            SELECT interval
+            FROM monitoring_jobs
+            ORDER BY host_id
+        """).fetchall() == [
+            (10,),
+            (86400,)
+        ]
+
+
+def mig20():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        for paused in (-1, 2, 10):
+            expect_integrity_error(
+                connection,
+                """
+                INSERT INTO monitoring_jobs (
+                    host_id,
+                    interval,
+                    paused
+                )
+                VALUES (?, ?, ?)
+                """,
+                (1, 60, paused)
+            )
+
+        connection.execute("""
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval,
+                paused
+            )
+            VALUES (?, ?, ?)
+        """, (1, 60, 0))
+
+        connection.execute("""
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval,
+                paused
+            )
+            VALUES (?, ?, ?)
+        """, (2, 60, 1))
+
+        connection.commit()
+
+        assert connection.execute("""
+            SELECT paused
+            FROM monitoring_jobs
+            ORDER BY host_id
+        """).fetchall() == [
+            (0,),
+            (1,)
+        ]
+
+
+def mig21():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        connection.execute("""
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval
+            )
+            VALUES (?, ?)
+        """, (1, 60))
+
+        connection.commit()
+
+        expect_integrity_error(
+            connection,
+            """
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval
+            )
+            VALUES (?, ?)
+            """,
+            (1, 120)
+        )
+
+        assert connection.execute("""
+            SELECT host_id, interval
+            FROM monitoring_jobs
+        """).fetchall() == [(1, 60)]
+
+
+def mig22():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        connection.execute("""
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval
+            )
+            VALUES (?, ?)
+        """, (2, 60))
+
+        connection.commit()
+
+        expect_integrity_error(
+            connection,
+            "DELETE FROM hosts WHERE id = ?",
+            (2,)
+        )
+
+        assert connection.execute("""
+            SELECT COUNT(*)
+            FROM hosts
+            WHERE id = 2
+        """).fetchone()[0] == 1
+
+        assert connection.execute("""
+            SELECT COUNT(*)
+            FROM monitoring_jobs
+            WHERE host_id = 2
+        """).fetchone()[0] == 1
+
+
+def mig23():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        result = connection.execute("""
+            SELECT strict
+            FROM pragma_table_list
+            WHERE name = 'monitoring_jobs'
+        """).fetchone()
+
+        assert result == (1,), (
+            "Monitoring jobs table must use STRICT mode"
+        )
+
+        expect_integrity_error(
+            connection,
+            """
+            INSERT INTO monitoring_jobs (
+                host_id,
+                interval
+            )
+            VALUES (?, ?)
+            """,
+            (1, "invalid")
+        )
+
+
+def mig24():
+    with monitoring_migration_db() as connection:
+        migrate_monitoring_jobs(connection)
+
+        assert connection.execute(
+            "PRAGMA integrity_check"
+        ).fetchone()[0] == "ok"
+
+        assert connection.execute(
+            "PRAGMA foreign_key_check"
+        ).fetchall() == []
+
+        assert not connection.in_transaction
 
 # TEST REGISTRY
 
@@ -417,6 +869,18 @@ TESTS = [
     (mig10, "Legacy Hostname Normalization"),
     (mig11, "Hostname Migration Data Preservation"),
     (mig12, "Hostname Migration Idempotency"),
+    (mig13, "Monitoring Migration File Availability"),
+    (mig14, "Monitoring Jobs Schema Migration"),
+    (mig15, "Monitoring Migration Data Preservation"),
+    (mig16, "Monitoring Migration Idempotency"),
+    (mig17, "Monitoring Job Default Values"),
+    (mig18, "Monitoring Job Foreign Key Integrity"),
+    (mig19, "Monitoring Job Interval Constraints"),
+    (mig20, "Monitoring Job Paused Constraints"),
+    (mig21, "Monitoring Job Uniqueness"),
+    (mig22, "Monitoring Job Host Deletion Protection"),
+    (mig23, "Monitoring Jobs STRICT Enforcement"),
+    (mig24, "Monitoring Migration Database Integrity"),
 ]
 
 

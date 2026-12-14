@@ -147,30 +147,22 @@ def temporary_database():
 @contextmanager
 def api_client(db_path):
     def override_get_db_connection():
-        with closing(
-            get_connection(
-                db_path,
-                check_same_thread=False
-            )
-        ) as connection:
+        with closing(get_connection(db_path, check_same_thread=False)) as connection:
             yield connection
 
     previous_overrides = app.dependency_overrides.copy()
-
-    app.dependency_overrides[get_db_connection] = (
-        override_get_db_connection
-    )
+    app.dependency_overrides[get_db_connection] = override_get_db_connection
 
     try:
-        with patch(
-            "api.routers.monitoring.get_db_path",
-            return_value=db_path
-        ), patch(
-            "api.routers.discovery.get_db_path",
-            return_value=db_path
-        ), patch(
-            "api.routers.tcp.get_db_path",
-            return_value=db_path
+        with (
+            patch("api.app.get_db_path", return_value=db_path),
+            patch("api.dependencies.get_db_path", return_value=db_path),
+            patch("api.routers.monitoring.get_db_path", return_value=db_path),
+            patch("api.routers.discovery.get_db_path", return_value=db_path),
+            patch("api.routers.tcp.get_db_path", return_value=db_path),
+            patch("api.routers.scheduler.get_db_path", return_value=db_path),
+            patch("api.routers.hosts.get_db_path", return_value=db_path),
+            patch("netwatch.scheduler.monitor_and_save")
         ):
             with TestClient(app) as client:
                 yield client
@@ -517,13 +509,12 @@ def check_history_limit(
 # ==================== HEALTH ENDPOINT ====================
 
 def api01():
-    with TestClient(app) as client:
-        response = client.get("/health")
-
-        check_response(response, {
-            "status": "ok",
-            "service": "NetWatch"
-        })
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            check_response(client.get("/health"), {
+                "status": "ok",
+                "service": "NetWatch"
+            })
 
 
 # ==================== HOSTS ENDPOINT ====================
@@ -2237,6 +2228,126 @@ def api105():
         )
 
 
+# ==================== HOST STATUS REGRESSION (14.23) ====================
+
+def api106():
+    with temporary_database() as db_path:
+        insert_host(db_path)
+        with api_client(db_path) as client:
+            response = client.get("/hosts")
+            assert response.status_code == 200
+            assert response.json()[0]["reachability"] == "UNKNOWN"
+            assert response.json()[0]["severity"] is None
+
+
+def api107():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        insert_measurements(db_path, host_id, 1)
+        with api_client(db_path) as client:
+            response = client.get("/hosts")
+            assert response.status_code == 200
+            assert response.json()[0]["reachability"] == "ONLINE"
+
+
+def api108():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        with closing(get_connection(db_path)) as connection:
+            save_icmp_statistics(connection, host_id, STAMP, UNREACHABLE_STATS.copy())
+            connection.commit()
+        with api_client(db_path) as client:
+            response = client.get(f"/hosts/{IP}")
+            assert response.status_code == 200
+            assert response.json()["reachability"] == "OFFLINE"
+
+
+def api109():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        with closing(get_connection(db_path)) as connection:
+            save_icmp_statistics(connection, host_id, STAMP, UNREACHABLE_STATS.copy())
+            save_icmp_statistics(connection, host_id, LATER_STAMP, STATS.copy())
+            connection.commit()
+        with api_client(db_path) as client:
+            response = client.get(f"/hosts/{IP}")
+            assert response.status_code == 200
+            assert response.json()["reachability"] == "ONLINE"
+
+
+def api110():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        with closing(get_connection(db_path)) as connection:
+            save_icmp_statistics(connection, host_id, STAMP, STATS.copy())
+            save_icmp_statistics(connection, host_id, STAMP, UNREACHABLE_STATS.copy())
+            connection.commit()
+        with api_client(db_path) as client:
+            response = client.get(f"/hosts/{IP}")
+            assert response.status_code == 200
+            assert response.json()["reachability"] == "OFFLINE"
+
+
+def api111():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        insert_alert(db_path, host_id, alert_type="HIGH_LATENCY", severity="WARNING")
+        with api_client(db_path) as client:
+            response = client.get(f"/hosts/{IP}")
+            assert response.status_code == 200
+            assert response.json()["severity"] == "WARNING"
+
+
+def api112():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        insert_alert(db_path, host_id)
+        with api_client(db_path) as client:
+            response = client.get(f"/hosts/{IP}")
+            assert response.status_code == 200
+            assert response.json()["severity"] == "CRITICAL"
+
+
+def api113():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        insert_alert(db_path, host_id)
+        insert_alert(db_path, host_id, alert_type="HIGH_LATENCY", severity="WARNING")
+        with api_client(db_path) as client:
+            response = client.get(f"/hosts/{IP}")
+            assert response.status_code == 200
+            assert response.json()["severity"] == "CRITICAL"
+
+
+def api114():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        insert_alert(db_path, host_id, resolved_at=LATER_STAMP)
+        with api_client(db_path) as client:
+            response = client.get(f"/hosts/{IP}")
+            assert response.status_code == 200
+            assert response.json()["severity"] is None
+
+
+def api115():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        insert_host(db_path, SECOND_IP, SECOND_HOST)
+        insert_measurements(db_path, host_id, 1)
+        insert_alert(db_path, host_id, alert_type="HIGH_LATENCY", severity="WARNING")
+        with api_client(db_path) as client:
+            response = client.get("/hosts")
+            assert response.status_code == 200
+            hosts = {host["ip_address"]: host for host in response.json()}
+            assert len(hosts) == 2
+            assert hosts[IP]["reachability"] == "ONLINE"
+            assert hosts[IP]["severity"] == "WARNING"
+            assert hosts[SECOND_IP]["reachability"] == "UNKNOWN"
+            assert hosts[SECOND_IP]["severity"] is None
+
+
+# ==================== HOST MANAGEMENT (14.24) ====================
+
 def api116():
     with temporary_database() as db_path:
         with api_client(db_path) as client:
@@ -2481,72 +2592,213 @@ def api128():
 
 def api129():
     with temporary_database() as db_path:
-        insert_host(db_path)
-
+        host_id = insert_host(db_path)
         with api_client(db_path) as client:
-            for target in (IP, HOST):
-                jobs = [
-                    {
-                        "id": f"monitoring_{target}",
-                        "hostname": target,
-                        "interval": 60,
-                        "next_run_time": None
-                    }
-                ]
-
-                with patch(
-                    "api.routers.hosts.get_monitoring_jobs",
-                    return_value=jobs
-                ):
+            for hostname in (None, HOST):
+                jobs = [{
+                    "id": f"monitoring_{IP}",
+                    "host_id": host_id,
+                    "ip_address": IP,
+                    "hostname": hostname,
+                    "interval": 60,
+                    "paused": False,
+                    "last_run_time": None,
+                    "next_run_time": None
+                }]
+                with patch("api.routers.hosts.get_monitoring_jobs", return_value=jobs):
                     response = client.delete(f"/hosts/{IP}")
-
                 assert response.status_code == 409
-                assert response.json()["detail"] == (
-                    "Host has associated monitoring jobs"
-                )
-
-                assert client.get(
-                    f"/hosts/{IP}"
-                ).status_code == 200
+                assert response.json()["detail"] == "Host has associated monitoring jobs"
+                assert client.get(f"/hosts/{IP}").status_code == 200
 
 
 def api130():
     with temporary_database() as db_path:
         insert_host(db_path)
-
-        insert_host(
-            db_path,
-            SECOND_IP,
-            SECOND_HOST
-        )
-
-        jobs = [
-            {
-                "id": f"monitoring_{SECOND_IP}",
-                "hostname": SECOND_IP,
-                "interval": 60,
-                "next_run_time": None
-            }
-        ]
-
+        second_id = insert_host(db_path, SECOND_IP, SECOND_HOST)
+        jobs = [{
+            "id": f"monitoring_{SECOND_IP}",
+            "host_id": second_id,
+            "ip_address": SECOND_IP,
+            "hostname": SECOND_HOST,
+            "interval": 60,
+            "paused": False,
+            "last_run_time": None,
+            "next_run_time": None
+        }]
         with api_client(db_path) as client:
-            with patch(
-                "api.routers.hosts.get_monitoring_jobs",
-                return_value=jobs
-            ):
+            with patch("api.routers.hosts.get_monitoring_jobs", return_value=jobs):
                 response = client.delete(f"/hosts/{IP}")
-
             assert response.status_code == 204
-
-            assert client.get(
-                f"/hosts/{IP}"
-            ).status_code == 404
-
-            assert client.get(
-                f"/hosts/{SECOND_IP}"
-            ).status_code == 200
-
+            assert client.get(f"/hosts/{IP}").status_code == 404
+            assert client.get(f"/hosts/{SECOND_IP}").status_code == 200
             assert len(client.get("/hosts").json()) == 1
+
+# ==================== SCHEDULER INTEGRATION (14.25) ====================
+
+
+def create_scheduler_job(client, ip=IP, interval=60):
+    response = client.post("/scheduler/jobs", json={
+        "hostname": ip,
+        "interval": interval
+    })
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def api131():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            create_scheduler_job(client)
+            response = client.post(f"/scheduler/jobs/{IP}/pause")
+            assert response.status_code == 200
+            assert response.json()["paused"] is True
+            response = client.delete(f"/hosts/{IP}")
+            assert response.status_code == 409
+            assert response.json()["detail"] == "Host has associated monitoring jobs"
+            assert client.get(f"/hosts/{IP}").status_code == 200
+
+
+def api132():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            create_scheduler_job(client)
+            assert client.delete(f"/scheduler/jobs/{IP}").status_code == 200
+            assert client.delete(f"/hosts/{IP}").status_code == 204
+            assert client.get(f"/hosts/{IP}").status_code == 404
+            check_response(client.get("/scheduler/jobs"), [])
+
+
+def api133():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            job = create_scheduler_job(client)
+            response = client.get(f"/hosts/{IP}")
+            assert response.status_code == 200
+            host = response.json()
+            assert host["id"] == job["host_id"]
+            assert host["ip_address"] == job["ip_address"] == IP
+            assert host["hostname"] is None
+            assert host["reachability"] == "UNKNOWN"
+            assert host["severity"] is None
+
+
+def api134():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        with api_client(db_path) as client:
+            job = create_scheduler_job(client)
+            assert job["host_id"] == host_id
+            assert job["hostname"] == HOST
+            response = client.get("/hosts")
+            assert response.status_code == 200
+            hosts = response.json()
+            assert len(hosts) == 1
+            assert hosts[0]["id"] == host_id
+            assert hosts[0]["hostname"] == HOST
+
+
+def api135():
+    with temporary_database() as db_path:
+        insert_host(db_path)
+        with api_client(db_path) as client:
+            original = create_scheduler_job(client)
+            response = client.patch(f"/hosts/{IP}", json={"hostname": "Renamed-Host"})
+            assert response.status_code == 200
+            response = client.get("/scheduler/jobs")
+            assert response.status_code == 200
+            jobs = response.json()
+            assert len(jobs) == 1
+            job = jobs[0]
+            assert job["id"] == original["id"]
+            assert job["host_id"] == original["host_id"]
+            assert job["ip_address"] == IP
+            assert job["hostname"] == "Renamed-Host"
+            assert client.delete(f"/hosts/{IP}").status_code == 409
+
+
+def api136():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            original = create_scheduler_job(client, interval=120)
+            response = client.post(f"/scheduler/jobs/{IP}/pause")
+            assert response.status_code == 200
+        with api_client(db_path) as client:
+            response = client.get("/scheduler/jobs")
+            assert response.status_code == 200
+            jobs = response.json()
+            assert len(jobs) == 1
+            job = jobs[0]
+            assert job["id"] == original["id"]
+            assert job["host_id"] == original["host_id"]
+            assert job["interval"] == 120
+            assert job["paused"] is True
+            assert job["next_run_time"] is None
+            assert client.delete(f"/hosts/{IP}").status_code == 409
+
+
+def api137():
+    with temporary_database() as db_path:
+        insert_host(db_path)
+        second_id = insert_host(db_path, SECOND_IP, SECOND_HOST)
+        with api_client(db_path) as client:
+            create_scheduler_job(client, SECOND_IP)
+            assert client.delete(f"/hosts/{IP}").status_code == 204
+            response = client.get("/scheduler/jobs")
+            assert response.status_code == 200
+            jobs = response.json()
+            assert len(jobs) == 1
+            assert jobs[0]["host_id"] == second_id
+            assert jobs[0]["ip_address"] == SECOND_IP
+            assert client.get(f"/hosts/{SECOND_IP}").status_code == 200
+
+
+def api138():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        insert_measurements(db_path, host_id, amount=3)
+        with api_client(db_path) as client:
+            create_scheduler_job(client)
+            assert client.delete(f"/scheduler/jobs/{IP}").status_code == 200
+            response = client.delete(f"/hosts/{IP}")
+            assert response.status_code == 409
+            assert response.json()["detail"] == "Host has dependent records"
+        with closing(get_connection(db_path)) as connection:
+            assert len(get_icmp_history(connection, host_id)) == 3
+
+
+def api139():
+    with temporary_database() as db_path:
+        with api_client(db_path) as client:
+            with patch("netwatch.scheduler.resolve_hostname", return_value=[]):
+                response = client.post("/scheduler/jobs", json={
+                    "hostname": "invalid.local",
+                    "interval": 60
+                })
+            assert response.status_code == 400
+            check_response(client.get("/scheduler/jobs"), [])
+            check_response(client.get("/hosts"), [])
+
+
+def api140():
+    with temporary_database() as db_path:
+        host_id = insert_host(db_path)
+        insert_measurements(db_path, host_id, amount=3)
+        with closing(get_connection(db_path)) as connection:
+            original_history = get_icmp_history(connection, host_id)
+        with api_client(db_path) as client:
+            response = client.get(f"/hosts/{IP}")
+            assert response.status_code == 200
+            original_host = response.json()
+            create_scheduler_job(client)
+            assert client.patch(f"/scheduler/jobs/{IP}", json={"interval": 120}).status_code == 200
+            assert client.post(f"/scheduler/jobs/{IP}/pause").status_code == 200
+            assert client.post(f"/scheduler/jobs/{IP}/resume").status_code == 200
+            assert client.delete(f"/scheduler/jobs/{IP}").status_code == 200
+            check_response(client.get(f"/hosts/{IP}"), original_host)
+        with closing(get_connection(db_path)) as connection:
+            assert get_icmp_history(connection, host_id) == original_history
+
 
 # ==================== TEST RUNNER ====================
 
@@ -2669,6 +2921,18 @@ TESTS = [
     (api103, "Unknown Host Alert History"),
     (api104, "Alert History Invalid Host ID"),
     (api105, "Alert History Invalid Limit"),
+
+    (api106, "Unknown Host Status"),
+    (api107, "Online Host Status"),
+    (api108, "Offline Host Status"),
+    (api109, "Latest Measurement Status"),
+    (api110, "Measurement Timestamp Tie Break"),
+    (api111, "Warning Host Severity"),
+    (api112, "Critical Host Severity"),
+    (api113, "Critical Severity Priority"),
+    (api114, "Resolved Alert Exclusion"),
+    (api115, "Host Status Isolation"),
+
     (api116, "Manual Host Creation"),
     (api117, "Manual Host Without Hostname"),
     (api118, "Duplicate Host Rejection"),
@@ -2686,10 +2950,24 @@ TESTS = [
     (api128, "Host Deletion History Protection"),
     (api129, "Host Deletion Monitoring Job Protection"),
     (api130, "Host Deletion With Unrelated Monitoring Job"),
+
+    (api131, "Paused Monitoring Job Host Protection"),
+    (api132, "Host Removal After Monitoring Job Removal"),
+    (api133, "Automatic Host Registration"),
+    (api134, "Existing Host Preservation"),
+    (api135, "Monitoring Job Hostname Synchronization"),
+    (api136, "Host Protection After Backend Restart"),
+    (api137, "Unrelated Monitoring Job Isolation"),
+    (api138, "Historical Data Deletion Protection"),
+    (api139, "Scheduler DNS Failure Isolation"),
+    (api140, "Scheduler Host Status and History Preservation"),
     ]
 
 
 def main():
+    if not __debug__:
+        raise RuntimeError("Run tests without Python optimization (-O)")
+
     for number, (test, name) in enumerate(
         TESTS,
         start=1

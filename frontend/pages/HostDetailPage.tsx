@@ -1,5 +1,11 @@
-import { ArrowLeft, RefreshCw } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { useState } from 'react';
+import { ArrowLeft, Pencil, RefreshCw, Trash2 } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { deleteHost, describeHostConflict } from '../api/hosts';
+import HostFormDialog from '../components/hosts/HostFormDialog';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import InlineMessage, { type Message } from '../components/ui/InlineMessage';
+import { describeError } from '../utils/errors';
 import { ApiError } from '../api/client';
 import { getHostDetail, type HostDetail } from '../api/hostDetail';
 import { LatencyChart, PacketLossChart } from '../components/charts/MeasurementCharts';
@@ -54,7 +60,7 @@ function Detail({ data, job }: { data: HostDetail; job: MonitoringJob | null | u
             <MetricCard label="Packets lost" value={latest.packets_lost} />
             <MetricCard label="Stored measurements" value={data.measurements.length} hint="Up to the latest 100" />
           </div>
-        ) : <EmptyState title="No measurements yet" description="Run a check from Monitoring or schedule one in Scheduler." />}
+        ) : <EmptyState title="No measurements yet" description="Run a check or start monitoring from the Monitoring page." />}
       </Section>
 
       {chronological.length > 1 && (
@@ -125,18 +131,56 @@ export default function HostDetailPage() {
   const jobs = useMonitoringJobs();
   const { state, reload } = useAsync((signal) => (valid ? getHostDetail(ip, signal) : Promise.reject(new ApiError(404, 'Invalid address'))), `host:${ip}`);
   const notFound = state.status === 'error' && state.error instanceof ApiError && state.error.status === 404;
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState<{ busy: boolean } | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+
+  const host = state.status === 'success' ? state.data.host : null;
+  // undefined: scheduler state unknown; null: no job. The backend still enforces the rule (HTTP 409).
+  const job = host && jobs.state.status === 'success' ? jobs.state.data.find((item) => item.host_id === host.id) ?? null : undefined;
+
+  async function confirmDelete() {
+    if (!host) return;
+    setDeleting({ busy: true });
+    try {
+      await deleteHost(host.ip_address);
+      navigate('/hosts', { state: { notice: `Host ${host.ip_address} deleted.` } });
+    } catch (error) {
+      setDeleting(null);
+      setMessage({ tone: 'error', text: describeHostConflict(error) ?? describeError(error, `Unable to delete ${host.ip_address}`) });
+      jobs.refresh();
+    }
+  }
 
   return (
     <>
       <Link to="/hosts" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-foreground"><ArrowLeft size={16} aria-hidden="true" />All hosts</Link>
-      <PageHeader title={ip} actions={<Button icon={<RefreshCw size={16} aria-hidden="true" />} onClick={reload} loading={state.status === 'loading'}>Refresh</Button>} />
+      <PageHeader title={ip} actions={<>
+        {host && <>
+          <Button icon={<Pencil size={16} aria-hidden="true" />} onClick={() => { setMessage(null); setEditing(true); }}>Edit hostname</Button>
+          <Button className="hover:border-critical hover:text-critical" icon={<Trash2 size={16} aria-hidden="true" />} disabled={Boolean(job)}
+            title={job ? 'Delete the monitoring job first' : undefined} onClick={() => { setMessage(null); setDeleting({ busy: false }); }}>Delete host</Button>
+        </>}
+        <Button icon={<RefreshCw size={16} aria-hidden="true" />} onClick={() => { reload(); jobs.reload(); }} loading={state.status === 'loading'}>Refresh</Button>
+      </>} />
+      {job && <p className="mt-4 text-sm text-muted">This host cannot be deleted while it has a monitoring job{job.paused ? ' (paused)' : ''}. <Link to="/monitoring" className="text-primary hover:underline">Manage it in Monitoring</Link>.</p>}
+      {message && <div className="mt-4"><InlineMessage message={message} /></div>}
       <div className="mt-6" aria-busy={state.status === 'loading'}>
         {state.status === 'loading' && <LoadingState label="Loading host details…" />}
         {notFound && <EmptyState title="Host not found" description="This address is not registered in NetWatch." />}
         {state.status === 'error' && !notFound && <ErrorState error={state.error} title="Unable to load host details" onRetry={reload} />}
-        {state.status === 'success' && <Detail data={state.data}
-          job={jobs.state.status === 'success' ? jobs.state.data.find((item) => item.host_id === state.data.host.id) ?? null : undefined} />}
+        {state.status === 'success' && <Detail data={state.data} job={job} />}
       </div>
+      <HostFormDialog mode={editing && host ? { kind: 'edit', host } : null} onCancel={() => setEditing(false)}
+        onDone={(updated) => {
+          setEditing(false);
+          setMessage({ tone: 'success', text: updated.hostname ? `Hostname set to ${updated.hostname}.` : 'Hostname removed.' });
+          reload(); jobs.refresh();
+        }} />
+      <ConfirmDialog open={deleting !== null} busy={deleting?.busy} title="Delete host?"
+        description={`${ip} will be removed from NetWatch. The backend refuses the deletion if the host has a monitoring job or stored measurements, scans or alerts.`}
+        confirmLabel="Delete host" onConfirm={confirmDelete} onCancel={() => setDeleting(null)} />
     </>
   );
 }

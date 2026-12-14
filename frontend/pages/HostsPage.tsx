@@ -1,6 +1,9 @@
 import { filterField } from '../components/ui/fieldStyles';
 import { useMemo, useState } from 'react';
-import { Network, RefreshCw, Search } from 'lucide-react';
+import { Network, Plus, RefreshCw, Search } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router';
+import InlineMessage from '../components/ui/InlineMessage';
+import HostFormDialog from '../components/hosts/HostFormDialog';
 import HostsTable from '../components/HostsTable';
 import Button from '../components/ui/Button';
 import PageHeader from '../components/ui/PageHeader';
@@ -27,7 +30,11 @@ const severityOptions: { value: HostQuery['severity']; label: string }[] = [
 const field = filterField;
 
 export default function HostsPage() {
-  const { state, reload } = useHostOverviews();
+  const { state, reload, refresh } = useHostOverviews();
+  const [adding, setAdding] = useState(false);
+  const navigate = useNavigate();
+  // Confirmation passed by the host detail page after a deletion.
+  const notice = (useLocation().state as { notice?: string } | null)?.notice ?? null;
   const jobs = useMonitoringJobs();
   const jobMap = useMemo(() => (jobs.state.status === 'success' ? jobsByHost(jobs.state.data) : null), [jobs.state]);
   const [query, setQuery] = useState<HostQuery>({ search: '', reachability: 'all', severity: 'all', sort: 'ip', direction: 'asc' });
@@ -41,14 +48,20 @@ export default function HostsPage() {
   return (
     <>
       <PageHeader title="Hosts"
-        description="Devices registered by monitoring or discovery. Reachability comes from the latest stored measurement; alerts from the backend alert engine."
-        actions={<Button icon={<RefreshCw size={16} aria-hidden="true" />} onClick={() => { reload(); jobs.reload(); }} loading={state.status === 'loading'}>Refresh</Button>} />
+        description="Devices registered manually, by monitoring or by discovery. Reachability comes from the latest stored measurement; alerts from the backend alert engine."
+        actions={<>
+          <Button variant="primary" icon={<Plus size={16} aria-hidden="true" />} onClick={() => setAdding(true)}>Add host</Button>
+          <Button icon={<RefreshCw size={16} aria-hidden="true" />} onClick={() => { reload(); jobs.reload(); }} loading={state.status === 'loading'}>Refresh</Button>
+        </>} />
+      <HostFormDialog mode={adding ? { kind: 'create' } : null} onCancel={() => setAdding(false)}
+        onDone={(host) => { setAdding(false); refresh(); navigate(`/hosts/${host.ip_address}`); }} />
+      {notice && <div className="mt-6"><InlineMessage message={{ tone: 'success', text: notice }} /></div>}
       <div className="mt-8" aria-busy={state.status === 'loading'}>
         {state.status === 'loading' && <LoadingState label="Loading hosts…" />}
         {state.status === 'error' && <ErrorState error={state.error} title="Unable to load hosts" onRetry={reload} />}
         {state.status === 'success' && (state.data.length === 0 ? (
           <EmptyState icon={<Network size={24} />} title="No hosts registered"
-            description="Hosts appear here after they are monitored or found by a network discovery." />
+            description="Add a host manually, or hosts appear here after they are monitored or found by a network discovery." />
         ) : (
           <>
             <div className="mb-4 flex flex-wrap items-center gap-3">

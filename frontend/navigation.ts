@@ -1,4 +1,4 @@
-import { Activity, Bell, Clock, History, LayoutDashboard, Network, Radar, ScanLine, Settings, ShieldAlert } from 'lucide-react';
+import { Activity, Bell, History, LayoutDashboard, Network, Radar, ScanLine, Settings, ShieldAlert } from 'lucide-react';
 
 // Routes and sidebar share labels and destinations.
 export const navigationItems = [
@@ -9,7 +9,6 @@ export const navigationItems = [
   { path: '/port-scanner', label: 'Port Scanner', icon: ScanLine },
   { path: '/alerts', label: 'Alerts', icon: ShieldAlert },
   { path: '/notifications', label: 'Notifications', icon: Bell },
-  { path: '/scheduler', label: 'Scheduler', icon: Clock },
   { path: '/history', label: 'History', icon: History },
   { path: '/settings', label: 'Settings', icon: Settings },
 ] as const;

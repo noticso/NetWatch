@@ -77,7 +77,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
       const detail = readDetail(await response.json().catch(() => null));
       throw new ApiError(response.status, `Unable to ${action} (HTTP ${response.status}).`, detail);
     }
-    const data: unknown = await response.json();
+    // 204 No Content (e.g. DELETE /hosts/{ip}) has no body to parse.
+    const data: unknown = response.status === 204 ? undefined : await response.json();
     if (!validate(data)) throw new Error(options.invalidMessage ?? `The server returned an invalid response while trying to ${action}.`);
     return data;
   } finally {

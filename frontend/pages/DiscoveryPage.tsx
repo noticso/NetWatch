@@ -2,7 +2,7 @@ import { filterField } from '../components/ui/fieldStyles';
 import { useMemo, useState } from 'react';
 import { Network, Radar } from 'lucide-react';
 import { getNetworkScanHosts, getNetworkScans, runAdvancedDiscovery, runDiscovery, type DiscoveryOptions } from '../api/discovery';
-import { createMonitoringJob } from '../api/scheduler';
+import { createMonitoringJob, upsertJob } from '../api/scheduler';
 import DevicesTable from '../components/discovery/DevicesTable';
 import DiscoveryForm, { type DiscoveryMode } from '../components/discovery/DiscoveryForm';
 import IndeterminateProgress from '../components/ui/IndeterminateProgress';
@@ -32,7 +32,7 @@ export default function DiscoveryPage() {
   const scan = scanList.find((item) => item.id === scanId) ?? null;
   const devices = useAsync(async (signal) => (scanId === null ? [] : fromScanHosts(await getNetworkScanHosts(scanId, signal))), `scan:${scanId}`);
 
-  const monitored = useMemo(() => new Set(jobs.state.status === 'success' ? jobs.state.data.map((job) => job.hostname) : []), [jobs.state]);
+  const monitored = useMemo(() => new Set(jobs.state.status === 'success' ? jobs.state.data.map((job) => job.ip_address) : []), [jobs.state]);
 
   async function run(mode: DiscoveryMode, options: DiscoveryOptions) {
     setRunning({ mode, startedAt: Date.now() });
@@ -57,7 +57,7 @@ export default function DiscoveryPage() {
     setMessage(null);
     try {
       const job = await createMonitoringJob(ip, 60);
-      jobs.mutate((list) => [...list.filter((item) => item.id !== job.id), job]);
+      jobs.mutate((list) => upsertJob(list, job));
       setMessage({ tone: 'success', text: `Monitoring ${ip} every 60 s. Change it from the Monitoring page.` });
     } catch (error) {
       setMessage({ tone: 'error', text: describeError(error, `Unable to monitor ${ip}`) });

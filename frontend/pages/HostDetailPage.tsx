@@ -9,7 +9,10 @@ import PageHeader from '../components/ui/PageHeader';
 import StatusBadge from '../components/ui/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import useAsync from '../hooks/useAsync';
-import { formatAlertType, formatDateTime, formatMs, formatPercent } from '../utils/format';
+import { formatAlertType, formatDateTime, formatInterval, formatMs, formatPercent } from '../utils/format';
+import useMonitoringJobs from '../hooks/useMonitoringJobs';
+import type { MonitoringJob } from '../types/scheduler';
+import { jobStatusDisplay } from '../utils/jobs';
 import { reachabilityDisplay, severityDisplay } from '../utils/hostStatus';
 
 import { isIPv4 } from '../utils/validation';
@@ -21,7 +24,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const th = 'px-4 py-3 font-medium whitespace-nowrap sm:px-6';
 const td = 'px-4 py-3 sm:px-6';
 
-function Detail({ data }: { data: HostDetail }) {
+function Detail({ data, job }: { data: HostDetail; job: MonitoringJob | null | undefined }) {
   const latest = data.measurements[0] ?? null;
   const reachability = reachabilityDisplay[data.host.reachability];
   const { severity } = data.host;
@@ -32,6 +35,9 @@ function Detail({ data }: { data: HostDetail }) {
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
         <StatusBadge tone={reachability.tone} label={reachability.label} />
         {severity && <StatusBadge tone={severityDisplay[severity].tone} label={`${severityDisplay[severity].label} alert`} />}
+        {job !== undefined && (job
+          ? <Link to="/monitoring" className="inline-flex items-center gap-2 hover:text-foreground"><StatusBadge {...jobStatusDisplay(job)} />every {formatInterval(job.interval)}</Link>
+          : <span>Not scheduled</span>)}
         <span>Hostname: <span className="text-foreground">{data.host.hostname || 'Not available'}</span></span>
         <span>Last check: <span className="text-foreground">{latest ? formatDateTime(latest.timestamp) : 'Never measured'}</span></span>
       </div>
@@ -116,6 +122,7 @@ function Detail({ data }: { data: HostDetail }) {
 export default function HostDetailPage() {
   const { ip = '' } = useParams();
   const valid = isIPv4(ip);
+  const jobs = useMonitoringJobs();
   const { state, reload } = useAsync((signal) => (valid ? getHostDetail(ip, signal) : Promise.reject(new ApiError(404, 'Invalid address'))), `host:${ip}`);
   const notFound = state.status === 'error' && state.error instanceof ApiError && state.error.status === 404;
 
@@ -127,7 +134,8 @@ export default function HostDetailPage() {
         {state.status === 'loading' && <LoadingState label="Loading host details…" />}
         {notFound && <EmptyState title="Host not found" description="This address is not registered in NetWatch." />}
         {state.status === 'error' && !notFound && <ErrorState error={state.error} title="Unable to load host details" onRetry={reload} />}
-        {state.status === 'success' && <Detail data={state.data} />}
+        {state.status === 'success' && <Detail data={state.data}
+          job={jobs.state.status === 'success' ? jobs.state.data.find((item) => item.host_id === state.data.host.id) ?? null : undefined} />}
       </div>
     </>
   );

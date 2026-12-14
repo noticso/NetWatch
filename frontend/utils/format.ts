@@ -34,3 +34,10 @@ const alertLabels: Record<string, string> = {
 export function formatAlertType(type: string): string {
   return alertLabels[type] ?? type.toLowerCase().replaceAll('_', ' ');
 }
+
+/** Compact interval label: 90 → "90 s", 120 → "2 min", 7200 → "2 h". */
+export function formatInterval(seconds: number): string {
+  if (seconds % 3600 === 0) return `${seconds / 3600} h`;
+  if (seconds % 60 === 0) return `${seconds / 60} min`;
+  return `${seconds} s`;
+}

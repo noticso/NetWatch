@@ -5,7 +5,13 @@ import useDashboardNotifications from './useDashboardNotifications';
 import useDebouncedCallback from './useDebouncedCallback';
 import useReconnectSync from './useReconnectSync';
 
-/** Scheduler jobs; re-read after a job's run is broadcast so next_run_time stays accurate. */
+/** REST re-read period that keeps last/next run times current (the scheduler has no WebSocket event). */
+export const JOBS_REFRESH_MS = 30000;
+
+/**
+ * Scheduler jobs; the backend is the only source of truth. Re-read after a
+ * monitored host's ICMP run, periodically, and after reconnection.
+ */
 export default function useMonitoringJobs() {
   const { live } = useDashboardNotifications();
   const jobs = useAsync(getMonitoringJobs, 'monitoring-jobs');
@@ -14,9 +20,13 @@ export default function useMonitoringJobs() {
 
   useEffect(() => live.subscribe((event) => {
     if (event.event !== 'ICMP_UPDATE' || state.status !== 'success') return;
-    const { hostname, ip_address } = event.data;
-    if (state.data.some((job) => job.hostname === hostname || job.hostname === ip_address)) scheduleRefresh();
+    if (state.data.some((job) => job.host_id === event.data.host_id)) scheduleRefresh();
   }), [live, state, scheduleRefresh]);
+
+  useEffect(() => {
+    const timer = setInterval(refresh, JOBS_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [refresh]);
 
   useReconnectSync(live.connection, refresh);
   return jobs;

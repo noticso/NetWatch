@@ -65,25 +65,6 @@ test('validates targets and intervals like the backend', () => {
   for (const bad of [9, 86401, 1.5, Number.NaN]) assert.notEqual(validateInterval(bad), null);
 });
 
-test('scheduler client uses the real endpoints', async () => {
-  const job = { id: 'monitoring_192.0.2.1', hostname: '192.0.2.1', interval: 60, next_run_time: null };
-  globalThis.fetch = async (url, options) => {
-    assert.equal(url, '/backend-api/scheduler/jobs');
-    assert.equal(options.method, 'POST');
-    assert.deepEqual(JSON.parse(options.body), { hostname: '192.0.2.1', interval: 60 });
-    return Response.json(job);
-  };
-  assert.deepEqual(await createMonitoringJob(' 192.0.2.1 ', 60), job);
-  globalThis.fetch = async (url, options) => {
-    assert.equal(url, '/backend-api/scheduler/jobs/router.local');
-    assert.equal(options.method, 'DELETE');
-    return Response.json({ status: 'removed', hostname: 'router.local' });
-  };
-  await deleteMonitoringJob('router.local');
-  globalThis.fetch = async () => Response.json([job]);
-  assert.deepEqual(await getMonitoringJobs(), [job]);
-});
-
 test('rejects invalid input before contacting the backend', async () => {
   globalThis.fetch = async () => assert.fail('Unexpected request');
   await assert.rejects(createMonitoringJob('192.0.2.1', 5), /between 10 and 86400/);

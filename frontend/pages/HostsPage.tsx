@@ -6,6 +6,8 @@ import Button from '../components/ui/Button';
 import PageHeader from '../components/ui/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import useHostOverviews from '../hooks/useHostOverviews';
+import useMonitoringJobs from '../hooks/useMonitoringJobs';
+import { jobsByHost } from '../utils/jobs';
 import { filterAndSortHosts, type HostQuery, type HostSortKey } from '../utils/hostFilters';
 
 const reachabilityOptions: { value: HostQuery['reachability']; label: string }[] = [
@@ -26,6 +28,8 @@ const field = filterField;
 
 export default function HostsPage() {
   const { state, reload } = useHostOverviews();
+  const jobs = useMonitoringJobs();
+  const jobMap = useMemo(() => (jobs.state.status === 'success' ? jobsByHost(jobs.state.data) : null), [jobs.state]);
   const [query, setQuery] = useState<HostQuery>({ search: '', reachability: 'all', severity: 'all', sort: 'ip', direction: 'asc' });
 
   const visible = useMemo(() => (state.status === 'success' ? filterAndSortHosts(state.data, query) : []), [state, query]);
@@ -38,7 +42,7 @@ export default function HostsPage() {
     <>
       <PageHeader title="Hosts"
         description="Devices registered by monitoring or discovery. Reachability comes from the latest stored measurement; alerts from the backend alert engine."
-        actions={<Button icon={<RefreshCw size={16} aria-hidden="true" />} onClick={reload} loading={state.status === 'loading'}>Refresh</Button>} />
+        actions={<Button icon={<RefreshCw size={16} aria-hidden="true" />} onClick={() => { reload(); jobs.reload(); }} loading={state.status === 'loading'}>Refresh</Button>} />
       <div className="mt-8" aria-busy={state.status === 'loading'}>
         {state.status === 'loading' && <LoadingState label="Loading hosts…" />}
         {state.status === 'error' && <ErrorState error={state.error} title="Unable to load hosts" onRetry={reload} />}
@@ -72,7 +76,8 @@ export default function HostsPage() {
             </div>
             {visible.length === 0
               ? <EmptyState icon={<Search size={24} />} title="No matching hosts" description="Change the search or the filters." />
-              : <HostsTable items={visible} sort={query} onSort={sortBy} />}
+              : <HostsTable items={visible} sort={query} onSort={sortBy} jobs={jobMap} />}
+            {jobs.state.status === 'error' && <p className="mt-2 text-sm text-warning">Monitoring status is unavailable: scheduler jobs could not be loaded.</p>}
           </>
         ))}
       </div>

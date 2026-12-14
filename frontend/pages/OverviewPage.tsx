@@ -41,6 +41,7 @@ export default function OverviewPage() {
   const [chartHost, setChartHost] = useState<number | null>(null);
 
   const hostRows = hosts.state.status === 'success' ? hosts.state.data : null;
+  const activeJobs = jobs.state.status === 'success' ? jobs.state.data.filter((job) => !job.paused).length : 0;
   const counts = hostRows ? countHosts(hostRows) : null;
   const stats = hostRows ? networkStats(hostRows) : null;
   const alertList = alerts.state.status === 'success' ? alerts.state.data : null;
@@ -51,8 +52,8 @@ export default function OverviewPage() {
   // Chart candidates: hosts with at least one measurement; prefer one under scheduled monitoring.
   const measured = useMemo(() => (hostRows ?? []).filter(({ latest }) => latest !== null), [hostRows]);
   const defaultChartHost = useCallback(() => {
-    const monitored = new Set(jobs.state.status === 'success' ? jobs.state.data.map((job) => job.hostname) : []);
-    return (measured.find(({ host }) => monitored.has(host.ip_address) || (host.hostname !== null && monitored.has(host.hostname))) ?? measured[0])?.host.id ?? null;
+    const monitored = new Set(jobs.state.status === 'success' ? jobs.state.data.filter((job) => !job.paused).map((job) => job.host_id) : []);
+    return (measured.find(({ host }) => monitored.has(host.id)) ?? measured[0])?.host.id ?? null;
   }, [jobs.state, measured]);
   const selectedChartHost = chartHost !== null && measured.some(({ host }) => host.id === chartHost) ? chartHost : defaultChartHost();
   const chartLabel = hostById.get(selectedChartHost ?? -1)?.ip_address ?? '';
@@ -68,7 +69,8 @@ export default function OverviewPage() {
         <MetricCard label="Registered hosts" icon={<Network size={16} />} value={counts?.total ?? null} />
         <MetricCard label="Active alerts" icon={<ShieldAlert size={16} />} value={alertList?.length ?? null}
           hint={alertList ? `${critical} critical · ${warning} warning` : undefined} />
-        <MetricCard label="Scheduled monitoring" icon={<Clock size={16} />} value={jobs.state.status === 'success' ? jobs.state.data.length : null} hint="Backend scheduler jobs" />
+        <MetricCard label="Scheduled monitoring" icon={<Clock size={16} />} value={jobs.state.status === 'success' ? jobs.state.data.length : null}
+          hint={jobs.state.status === 'success' ? `${activeJobs} active · ${jobs.state.data.length - activeJobs} paused` : undefined} />
         <MetricCard label="Unread notifications" icon={<Bell size={16} />} value={unread.status === 'success' ? unread.count : null} />
         <MetricCard label="Average latency" icon={<Gauge size={16} />} value={stats?.avgLatency == null ? null : formatMs(stats.avgLatency)}
           hint={stats && stats.measuredHosts > 0 ? `Latest check of ${stats.measuredHosts} measured ${stats.measuredHosts === 1 ? 'host' : 'hosts'}` : undefined} />
@@ -117,7 +119,7 @@ export default function OverviewPage() {
             { label: 'REST API', value: apiItem[apiHealth][0], tone: apiItem[apiHealth][1] },
             { label: 'Live updates (WebSocket)', value: liveItem[live.status][0], tone: liveItem[live.status][1] },
             { label: 'Scheduled monitoring', to: '/monitoring', ...(jobs.state.status === 'success'
-              ? { value: jobs.state.data.length > 0 ? `${jobs.state.data.length} active` : 'None', tone: jobs.state.data.length > 0 ? 'running' as const : 'unknown' as const }
+              ? { value: jobs.state.data.length === 0 ? 'None' : `${activeJobs} active${jobs.state.data.length > activeJobs ? `, ${jobs.state.data.length - activeJobs} paused` : ''}`, tone: activeJobs > 0 ? 'running' as const : 'unknown' as const }
               : { value: jobs.state.status === 'loading' ? 'Loading' : 'Unavailable', tone: 'unknown' as const }) },
           ]} />
           <nav aria-label="Quick links" className="rounded-lg border border-border bg-surface p-5">

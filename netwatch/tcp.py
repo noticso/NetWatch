@@ -1,8 +1,15 @@
-from concurrent import futures
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import errno
 import socket
+WSAECONNREFUSED = 10061
+WSAETIMEDOUT = 10060
 
+TCP_ERROR_MAP = {
+    0: "open",
+    errno.ECONNREFUSED: "closed",
+    errno.ETIMEDOUT: "timeout",
+    WSAECONNREFUSED: "closed",
+    WSAETIMEDOUT: "timeout"
+}
 
 def check_tcp_port(host: str, port: int, timeout: float = 2.0) -> str:
     try:
@@ -10,15 +17,7 @@ def check_tcp_port(host: str, port: int, timeout: float = 2.0) -> str:
             sock.settimeout(timeout)
 
             connection_result = sock.connect_ex((host, port))
-            match connection_result:
-                case 0:
-                    return "open"
-                case errno.ECONNREFUSED:
-                    return "closed"
-                case errno.ETIMEDOUT:
-                    return "timeout"
-                case _:
-                    return "unknown"
+            return TCP_ERROR_MAP.get(connection_result, "unknown")
     except TimeoutError:
         return "timeout"
     except (OSError, ValueError, OverflowError):

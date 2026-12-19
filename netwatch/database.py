@@ -9,8 +9,16 @@ from collections.abc import Iterator
 
 
 def get_connection(db_path: str, check_same_thread: bool = True) -> sqlite3.Connection:
-    connection = sqlite3.connect(db_path, check_same_thread=check_same_thread)
-    connection.execute("PRAGMA foreign_keys = ON")
+    connection = sqlite3.connect(
+        db_path, check_same_thread=check_same_thread
+    )
+
+    try:
+        connection.execute("PRAGMA foreign_keys = ON").close()
+    except Exception:
+        connection.close()
+        raise
+
     return connection
 
 @contextmanager
@@ -29,7 +37,15 @@ def database_transaction(
         connection.close()
 
 
-    
+def _normalize_hostname(
+    ip_address: str,
+    hostname: str | None
+) -> str | None:
+    if hostname == ip_address:
+        return None
+    return hostname    
+
+
 def initialize_database(db_path: str, schema_path: str) -> None:
     connection = get_connection(db_path)
     try: 
@@ -40,8 +56,7 @@ def initialize_database(db_path: str, schema_path: str) -> None:
         connection.close()
 
 def upsert_host(connection: sqlite3.Connection, ip_address: str, hostname: str | None = None) -> int:
-    if hostname == ip_address:
-        hostname = None
+    hostname = _normalize_hostname(ip_address, hostname)
     upsert_query = connection.execute("INSERT INTO hosts (ip_address, hostname) VALUES (?, ?) ON CONFLICT(ip_address) DO UPDATE SET hostname = excluded.hostname WHERE excluded.hostname IS NOT NULL;", (ip_address, hostname))
     upsert_query.close()
     select_query = connection.execute("SELECT id FROM hosts WHERE ip_address = ?;", (ip_address,))
@@ -409,6 +424,8 @@ def create_notification(
         notification_id = insert_query.lastrowid
     finally:
         insert_query.close()
+    if notification_id is None:
+        raise RuntimeError("Notification ID must be an integer")
     return notification_id
 
 def get_notifications(
@@ -566,8 +583,7 @@ def create_host(
     ip_address: str,
     hostname: str | None = None
 ) -> int:
-    if hostname == ip_address:
-        hostname = None
+    hostname = _normalize_hostname(ip_address, hostname)
     insert_query = connection.execute("INSERT INTO hosts (ip_address, hostname) VALUES (?, ?);", (ip_address, hostname))
     try:
         host_id = insert_query.lastrowid
@@ -584,8 +600,7 @@ def update_host_hostname(
     ip_address: str,
     hostname: str | None
 ) -> bool:
-    if hostname == ip_address:
-        hostname = None
+    hostname = _normalize_hostname(ip_address, hostname)
     update_query = connection.execute("UPDATE hosts SET hostname = ? WHERE ip_address = ?;", (hostname, ip_address))
     try:
         return update_query.rowcount == 1

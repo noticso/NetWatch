@@ -53,7 +53,7 @@ test('rejects invalid bulk confirmations and failed requests', async () => {
 
 const notification = {
   id: 2, alert_id: 1, event_type: 'TRIGGER', message: 'Test alert',
-  created_at: '2026-12-11T12:00:00Z', read_at: null,
+  created_at: '2026-12-11T12:00:00Z', read_at: null, host_id: 4, ip_address: '192.0.2.4',
 };
 
 test('marks only the requested notification read with POST and validates confirmation', async () => {

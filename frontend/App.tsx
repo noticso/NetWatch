@@ -13,6 +13,7 @@ const MonitoringPage = lazy(() => import('./pages/MonitoringPage'));
 const DiscoveryPage = lazy(() => import('./pages/DiscoveryPage'));
 const PortScannerPage = lazy(() => import('./pages/PortScannerPage'));
 const AlertsPage = lazy(() => import('./pages/AlertsPage'));
+const AlertDetailPage = lazy(() => import('./pages/AlertDetailPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const OverviewPage = lazy(() => import('./pages/OverviewPage'));
 
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="/discovery" element={<Suspense fallback={<LoadingState label="Loading…" />}><DiscoveryPage /></Suspense>} />
           <Route path="/port-scanner" element={<Suspense fallback={<LoadingState label="Loading…" />}><PortScannerPage /></Suspense>} />
           <Route path="/alerts" element={<Suspense fallback={<LoadingState label="Loading…" />}><AlertsPage /></Suspense>} />
+          <Route path="/alerts/:alertId" element={<Suspense fallback={<LoadingState label="Loading…" />}><AlertDetailPage /></Suspense>} />
           <Route path="/settings" element={<Suspense fallback={<LoadingState label="Loading…" />}><SettingsPage /></Suspense>} />
           {navigationItems.filter(({ path }) => !['/', '/hosts', '/notifications', '/monitoring', '/discovery', '/port-scanner', '/alerts', '/settings'].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={<SectionPlaceholder title={label} />} />

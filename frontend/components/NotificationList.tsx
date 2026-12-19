@@ -23,8 +23,11 @@ export default function NotificationList({ items, pendingId, onMarkRead }: Notif
       <p className={`mt-2 text-sm leading-6 break-words [overflow-wrap:anywhere] ${unread ? 'text-foreground' : 'text-muted'}`}>{item.message}</p>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
         <time dateTime={item.created_at} title={formatDateTime(item.created_at)}>{formatDateTime(item.created_at)}</time>
-        <Link to={`/alerts?alert=${item.alert_id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+        <Link to={`/alerts/${item.alert_id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
           Alert #{item.alert_id}<ExternalLink size={12} aria-hidden="true" />
+        </Link>
+        <Link to={`/hosts/${item.ip_address}`} className="inline-flex items-center gap-1 font-mono text-primary hover:underline">
+          {item.ip_address}<ExternalLink size={12} aria-hidden="true" />
         </Link>
         {unread && <Button className="min-h-9 text-xs" loading={pendingId === item.id} disabled={pendingId !== null}
           aria-label={`Mark notification ${item.id} as read`} onClick={() => onMarkRead(item.id)}>Mark as read</Button>}

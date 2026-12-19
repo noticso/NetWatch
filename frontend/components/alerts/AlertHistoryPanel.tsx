@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { filterField } from '../ui/fieldStyles';
 import { useCallback, useMemo, useState } from 'react';
 import { History } from 'lucide-react';
@@ -6,7 +7,7 @@ import type { LiveEvent } from '../../api/liveEvents';
 import type { Host } from '../../types/host';
 import useAsync from '../../hooks/useAsync';
 import useLiveRefresh from '../../hooks/useLiveRefresh';
-import { formatDuration, severityBadge } from '../../utils/alerts';
+import { formatDuration, resolutionBadge, severityBadge } from '../../utils/alerts';
 import { formatAlertType, formatDateTime } from '../../utils/format';
 import StatusBadge from '../ui/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '../ui/StateViews';
@@ -64,12 +65,12 @@ export default function AlertHistoryPanel({ hosts, revision }: { hosts: Host[]; 
                     {rows.map((alert) => (
                       <tr key={alert.id}>
                         <td className={td}><StatusBadge {...severityBadge(alert.severity)} /></td>
-                        <td className={td}>{formatAlertType(alert.alert_type)} <span className="ml-1 text-xs text-muted">#{alert.id}</span></td>
-                        <td className={td}>{alert.resolved_at ? <StatusBadge tone="success" label="Resolved" /> : <StatusBadge tone="critical" label="Active" />}</td>
+                        <td className={td}><Link to={`/alerts/${alert.id}`} className="hover:text-primary hover:underline">{formatAlertType(alert.alert_type)} <span className="ml-1 text-xs text-muted">#{alert.id}</span></Link></td>
+                        <td className={td}><StatusBadge {...resolutionBadge(alert)} /></td>
                         <td className={td}>{formatDateTime(alert.triggered_at)}</td>
                         <td className={td}>{alert.resolved_at ? formatDateTime(alert.resolved_at) : '—'}</td>
                         <td className={`${td} font-mono tabular-nums`}>{alert.resolved_at ? formatDuration(alert.triggered_at, alert.resolved_at) : '—'}</td>
-                        <td className={`${td} text-muted`}>{formatDateTime(alert.acknowledged_at)}</td>
+                        <td className={td}>{alert.acknowledged_at ? <span className="text-info" title="Acknowledged">{formatDateTime(alert.acknowledged_at)}</span> : <span className="text-muted">Not acknowledged</span>}</td>
                       </tr>
                     ))}
                   </tbody>

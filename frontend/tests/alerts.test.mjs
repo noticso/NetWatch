@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { acknowledgeAlert, getAlertHistory } from '../api/alerts.ts';
+import { acknowledgeAlert, getAlert, getAlertHistory } from '../api/alerts.ts';
 import { ApiError } from '../api/client.ts';
-import { filterActiveAlerts, formatDuration, severityBadge, summarizeAlerts } from '../utils/alerts.ts';
+import { acknowledgementBadge, filterActiveAlerts, formatDuration, parseAlertId, resolutionBadge, severityBadge, summarizeAlerts } from '../utils/alerts.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -47,4 +47,28 @@ test('labels severities and durations', () => {
   assert.equal(severityBadge('INFO').label, 'INFO');
   assert.equal(formatDuration('2026-12-11T10:00:00Z', '2026-12-11T10:00:30Z'), '30 s');
   assert.equal(formatDuration('2026-12-11T10:00:00Z', '2026-12-11T12:05:00Z'), '2 h 5 min');
+});
+
+const detail = { id: 9, host_id: 2, alert_type: 'HIGH_LATENCY', severity: 'WARNING', triggered_at: '2026-12-11T10:00:00Z', resolved_at: '2026-12-11T10:05:00Z', acknowledged_at: null };
+
+test('loads one alert, active or resolved, and surfaces 404', async () => {
+  globalThis.fetch = async (url) => { assert.equal(url, '/backend-api/alerts/9'); return Response.json(detail); };
+  assert.deepEqual(await getAlert(9), detail);
+  globalThis.fetch = async () => Response.json({ detail: 'Alert not found' }, { status: 404 });
+  await assert.rejects(getAlert(9), (error) => error instanceof ApiError && error.status === 404);
+  globalThis.fetch = async () => Response.json({ ...detail, id: 10 });
+  await assert.rejects(getAlert(9));
+  await assert.rejects(getAlert(0));
+});
+
+test('keeps resolution and acknowledgement apart', () => {
+  assert.deepEqual(resolutionBadge({ resolved_at: null }), { tone: 'critical', label: 'Active' });
+  assert.deepEqual(resolutionBadge({ resolved_at: '2026-12-11T10:05:00Z' }), { tone: 'success', label: 'Resolved' });
+  assert.deepEqual(acknowledgementBadge({ acknowledged_at: '2026-12-11T10:01:00Z' }), { tone: 'info', label: 'Acknowledged' });
+  assert.equal(acknowledgementBadge({ acknowledged_at: null }).label, 'Not acknowledged');
+});
+
+test('parses alert ids from the URL', () => {
+  assert.equal(parseAlertId('12'), 12);
+  for (const bad of [undefined, '', '0', '-1', '1.5', 'abc', '07']) assert.equal(parseAlertId(bad), null, String(bad));
 });

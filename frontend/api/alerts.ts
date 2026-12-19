@@ -1,4 +1,4 @@
-import type { ActiveAlert, AlertConfig, AlertHistoryEntry } from '../types/alert';
+import type { ActiveAlert, AlertConfig, AlertDetail, AlertHistoryEntry } from '../types/alert';
 import { apiRequest, arrayOf, isId, isRecord, isTimestamp } from './client.ts';
 
 function isActiveAlert(value: unknown): value is ActiveAlert {
@@ -20,6 +20,15 @@ export function getAlertHistory(hostId: number, limit = 100, signal?: AbortSigna
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error('Invalid history limit.');
   return apiRequest('/alerts/history', {
     query: { host_id: hostId, limit }, signal, action: 'load alert history', validate: arrayOf(isAlertHistoryEntry),
+  });
+}
+
+/** Active or resolved alert. Rejects with ApiError 404 when it does not exist. */
+export function getAlert(alertId: number, signal?: AbortSignal): Promise<AlertDetail> {
+  if (!isId(alertId)) return Promise.reject(new Error('Invalid alert ID.'));
+  return apiRequest(`/alerts/${alertId}`, {
+    signal, action: 'load the alert',
+    validate: (value): value is AlertDetail => isAlertHistoryEntry(value) && isRecord(value) && value.id === alertId,
   });
 }
 

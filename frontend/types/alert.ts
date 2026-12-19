@@ -13,6 +13,9 @@ export interface AlertHistoryEntry extends ActiveAlert {
   resolved_at: string | null;
 }
 
+/** GET /alerts/{id}: same shape as a history entry, active or resolved. */
+export type AlertDetail = AlertHistoryEntry;
+
 /** GET/PUT /alerts/config. */
 export interface AlertConfig {
   /** Milliseconds; average RTT above this is anomalous. */

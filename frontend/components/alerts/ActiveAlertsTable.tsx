@@ -33,7 +33,7 @@ export default function ActiveAlertsTable({ alerts, hosts, highlightId, pendingI
             return (
               <tr key={alert.id} id={`alert-${alert.id}`} className={alert.id === highlightId ? 'bg-primary/10 outline outline-1 -outline-offset-1 outline-primary' : 'hover:bg-background/50'}>
                 <td className={td}><StatusBadge {...severityBadge(alert.severity)} /></td>
-                <td className={td}>{formatAlertType(alert.alert_type)} <span className="ml-1 text-xs text-muted">#{alert.id}</span></td>
+                <td className={td}><Link to={`/alerts/${alert.id}`} className="hover:text-primary hover:underline">{formatAlertType(alert.alert_type)} <span className="ml-1 text-xs text-muted">#{alert.id}</span></Link></td>
                 <td className={`${td} font-mono`}>{host ? <Link to={`/hosts/${host.ip_address}`} className="hover:text-primary hover:underline">{host.ip_address}</Link> : <span className="text-muted">Host #{alert.host_id}</span>}</td>
                 <td className={td}><time dateTime={alert.triggered_at} title={formatDateTime(alert.triggered_at)}>{formatRelative(alert.triggered_at)}</time></td>
                 <td className={td}>

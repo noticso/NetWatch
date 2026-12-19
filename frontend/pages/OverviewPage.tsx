@@ -103,7 +103,7 @@ export default function OverviewPage() {
                   return (
                     <li key={alert.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
                       <StatusBadge {...severityBadge(alert.severity)} />
-                      <Link to={`/alerts?alert=${alert.id}`} className="hover:text-primary hover:underline">{formatAlertType(alert.alert_type)}</Link>
+                      <Link to={`/alerts/${alert.id}`} className="hover:text-primary hover:underline">{formatAlertType(alert.alert_type)}</Link>
                       <span className="font-mono text-muted">{host?.ip_address ?? `Host #${alert.host_id}`}</span>
                       <time className="ml-auto text-xs text-muted" dateTime={alert.triggered_at} title={formatDateTime(alert.triggered_at)}>{formatRelative(alert.triggered_at)}</time>
                       {alert.acknowledged_at && <span className="text-xs text-muted">Acknowledged</span>}

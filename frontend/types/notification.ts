@@ -5,4 +5,7 @@ export interface AppNotification {
   message: string;
   created_at: string;
   read_at: string | null;
+  /** Host of the alert, provided by the backend (never parsed from the message). */
+  host_id: number;
+  ip_address: string;
 }

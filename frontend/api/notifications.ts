@@ -31,7 +31,8 @@ function isNotification(value: unknown): value is AppNotification {
   return isRecord(value) && isId(value.id) && isId(value.alert_id)
     && (value.event_type === 'TRIGGER' || value.event_type === 'RESOLVE')
     && typeof value.message === 'string' && isTimestamp(value.created_at)
-    && (value.read_at === null || isTimestamp(value.read_at));
+    && (value.read_at === null || isTimestamp(value.read_at))
+    && isId(value.host_id) && typeof value.ip_address === 'string';
 }
 
 export function getRecentNotifications(signal?: AbortSignal): Promise<AppNotification[]> {

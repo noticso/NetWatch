@@ -395,12 +395,25 @@ def get_notifications(
 ) -> list[dict]:
     if limit <= 0:
         raise ValueError("Limit must be greater than zero")
-    query = "SELECT id, alert_id, event_type, message, created_at, read_at FROM notifications"
+    query = """
+        SELECT
+            n.id,
+            n.alert_id,
+            n.event_type,
+            n.message,
+            n.created_at,
+            n.read_at,
+            a.host_id,
+            h.ip_address
+        FROM notifications AS n
+        INNER JOIN alerts AS a ON n.alert_id = a.id
+        INNER JOIN hosts AS h ON a.host_id = h.id
+    """
 
     if unread_only:
-        query += " WHERE read_at IS NULL"
+        query += " WHERE n.read_at IS NULL"
 
-    query += " ORDER BY created_at DESC, id DESC LIMIT ?;"
+    query += " ORDER BY n.created_at DESC, n.id DESC LIMIT ?;"
     select_query = connection.execute(query, (limit,))
     try:
         fetch_results = select_query.fetchall()
@@ -411,7 +424,9 @@ def get_notifications(
                 "event_type" : row[2],
                 "message" : row[3],
                 "created_at" : row[4],
-                "read_at" : row[5]
+                "read_at" : row[5],
+                "host_id": row[6],
+                "ip_address": row[7]
             }
             for row in fetch_results
         ]
@@ -683,3 +698,29 @@ def get_latest_icmp_summary(connection: sqlite3.Connection) -> list[dict]:
     finally:
         select_query.close()
     return results
+
+def get_alert_by_id(
+    connection: sqlite3.Connection,
+    alert_id: int
+) -> dict | None:
+    if alert_id <= 0:
+        raise ValueError("Alert ID must be greater than zero")
+    select_query = connection.execute(
+    "SELECT id, host_id, alert_type, severity, triggered_at, "
+    "resolved_at, acknowledged_at FROM alerts WHERE id = ?;",
+    (alert_id,))
+    try:
+        res = select_query.fetchone()
+        if res is None:
+            return None
+        return {
+            "id": res[0],
+            "host_id": res[1],
+            "alert_type": res[2],
+            "severity": res[3],
+            "triggered_at": res[4],
+            "resolved_at": res[5],
+            "acknowledged_at": res[6]
+        }        
+    finally:
+        select_query.close()

@@ -9,6 +9,8 @@ class NotificationResponse(BaseModel):
     message: str
     created_at: str
     read_at: str | None
+    host_id: int
+    ip_address: str
 
 class UnreadCountResponse(BaseModel):
     count: int

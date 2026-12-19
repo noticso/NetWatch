@@ -7,6 +7,7 @@ from netwatch.database import get_alert_history as db_get_alert_history
 from netwatch.database import get_alert_config as db_get_alert_config
 from netwatch.database import update_alert_config as db_update_alert_config
 from netwatch.database import acknowledge_alert as db_acknowledge_alert
+from netwatch.database import get_alert_by_id as db_get_alert_by_id
 router = APIRouter(
     prefix="/alerts",
     tags=["Alerts"]
@@ -55,3 +56,10 @@ def acknowledge_alert(
         "alert_id" : alert_id,
         "acknowledged_at": timestamp
     }
+
+@router.get("/{alert_id}", status_code=200, response_model=AlertHistoryResponse)
+def get_alert_by_id(connection: DatabaseDependency, alert_id: Annotated[int, Path(gt=0)]) -> dict:
+    res = db_get_alert_by_id(connection, alert_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return res

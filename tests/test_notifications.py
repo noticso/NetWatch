@@ -219,7 +219,7 @@ def check_response(response, status_code, expected=None):
 
 def test_notification_creation():
     with test_db() as connection:
-        _, alert_id, notification_id = create_test_notification(
+        host_id, alert_id, notification_id = create_test_notification(
             connection
         )
 
@@ -232,7 +232,9 @@ def test_notification_creation():
             "event_type": "TRIGGER",
             "message": MESSAGE,
             "created_at": T1,
-            "read_at": None
+            "read_at": None,
+            "host_id": host_id,
+            "ip_address": HOST
         }]
 
 
@@ -653,8 +655,8 @@ def test_api_notification_response():
         connection = get_connection(db_path)
 
         try:
-            _, alert_id, notification_id = (
-                create_test_notification(connection)
+            host_id, alert_id, notification_id = create_test_notification(
+                connection
             )
 
             connection.commit()
@@ -671,7 +673,9 @@ def test_api_notification_response():
                     "event_type": "TRIGGER",
                     "message": MESSAGE,
                     "created_at": T1,
-                    "read_at": None
+                    "read_at": None,
+                    "host_id": host_id,
+                    "ip_address": HOST
                 }]
             )
 

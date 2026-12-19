@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getAlertConfig } from '../api/alerts';
+import BackendInfoPanel from '../components/settings/BackendInfoPanel';
 import AlertThresholdsForm from '../components/settings/AlertThresholdsForm';
 import SettingsSection from '../components/settings/SettingsSection';
 import PageHeader from '../components/ui/PageHeader';
@@ -37,6 +38,10 @@ export default function SettingsPage() {
             <AlertThresholdsForm saved={config.state.data} onDirtyChange={onDirtyChange}
               onSaved={(stored) => config.mutate(() => stored)} />
           )}
+        </SettingsSection>
+
+        <SettingsSection id="backend" title="Backend" description="Version and runtime reported by the backend.">
+          <BackendInfoPanel connection={live.connection} />
         </SettingsSection>
 
         <SettingsSection id="application" title="Application" description="Interface information. Backend connectivity is shown live in the header.">

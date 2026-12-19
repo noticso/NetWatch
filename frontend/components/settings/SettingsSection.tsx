@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-/** One settings category. New backend settings (Step 14.28) are added as further sections. */
+/** One settings category. Each backend area is a separate section. */
 export default function SettingsSection({ id, title, description, children }: { id: string; title: string; description: string; children: ReactNode }) {
   return (
     <section aria-labelledby={`${id}-title`} className="rounded-lg border border-border bg-surface p-5 sm:p-6">

@@ -1,24 +1,19 @@
-import { filterField } from '../components/ui/fieldStyles';
 import { useMemo, useState } from 'react';
-import { Network, Radar } from 'lucide-react';
 import { getNetworkInterfaces, getPrimaryNetwork } from '../api/network';
 import NetworkPanel from '../components/network/NetworkPanel';
-import { getNetworkScanHosts, getNetworkScans, runAdvancedDiscovery, runDiscovery, type DiscoveryOptions } from '../api/discovery';
+import { getNetworkScans, runAdvancedDiscovery, runDiscovery, type DiscoveryOptions } from '../api/discovery';
 import { createMonitoringJob, upsertJob } from '../api/scheduler';
 import DevicesTable from '../components/discovery/DevicesTable';
+import DiscoveryScanResults from '../components/discovery/DiscoveryScanResults';
 import DiscoveryForm, { type DiscoveryMode } from '../components/discovery/DiscoveryForm';
 import IndeterminateProgress from '../components/ui/IndeterminateProgress';
 import InlineMessage, { type Message } from '../components/ui/InlineMessage';
 import PageHeader from '../components/ui/PageHeader';
-import { EmptyState, ErrorState, LoadingState } from '../components/ui/StateViews';
 import useAsync from '../hooks/useAsync';
 import useMonitoringJobs from '../hooks/useMonitoringJobs';
 import type { DeviceRow } from '../types/discovery';
-import { fromLiveResult, fromScanHosts, withVendors } from '../utils/discoveryRows';
+import { fromLiveResult, withVendors } from '../utils/discoveryRows';
 import { describeError } from '../utils/errors';
-import { formatDateTime } from '../utils/format';
-
-const field = filterField;
 
 export default function DiscoveryPage() {
   const scans = useAsync((signal) => getNetworkScans(20, signal), 'network-scans');
@@ -33,10 +28,6 @@ export default function DiscoveryPage() {
   const [adding, setAdding] = useState<string | null>(null);
 
   const scanList = scans.state.status === 'success' ? scans.state.data : [];
-  const scanId = selectedScan ?? scanList[0]?.id ?? null;
-  const scan = scanList.find((item) => item.id === scanId) ?? null;
-  const devices = useAsync(async (signal) => (scanId === null ? [] : fromScanHosts(await getNetworkScanHosts(scanId, signal))), `scan:${scanId}`);
-
   const monitored = useMemo(() => new Set(jobs.state.status === 'success' ? jobs.state.data.map((job) => job.ip_address) : []), [jobs.state]);
 
   async function run(mode: DiscoveryMode, options: DiscoveryOptions) {
@@ -58,7 +49,7 @@ export default function DiscoveryPage() {
     }
   }
 
-  async function monitor(ip: string) {
+  async function startMonitoring(ip: string) {
     setAdding(ip);
     setMessage(null);
     try {
@@ -72,13 +63,12 @@ export default function DiscoveryPage() {
     }
   }
 
-  // Prefer stored scan rows; use the raw response only if history could not be read.
-  const fallback = lastRun?.rows ?? null;
-  const showFallback = fallback !== null && (scans.state.status === 'error' || devices.state.status === 'error');
   // The scan created by the last run is the newest one that did not exist before it.
-  const isLastRunScan = lastRun !== null && scanId !== null && scanId === scanList[0]?.id && scanId !== lastRun.previousScanId;
-  const stored = devices.state.status === 'success' ? devices.state.data : null;
-  const rows = stored && isLastRunScan ? withVendors(stored, lastRun.rows) : stored;
+  const decorate = (rows: DeviceRow[], scanId: number) =>
+    lastRun && scanId === scanList[0]?.id && scanId !== lastRun.previousScanId ? withVendors(rows, lastRun.rows) : rows;
+  // Show the raw response only if the stored history could not be read.
+  const fallback = scans.state.status === 'error' ? lastRun?.rows ?? null : null;
+  const monitor = { monitored, adding, onMonitor: startMonitoring };
   const primaryNet = primary.state.status === 'success' ? primary.state.data : null;
   const reloadNetwork = () => { primary.reload(); interfaces.reload(); };
 
@@ -96,32 +86,10 @@ export default function DiscoveryPage() {
       </div>
 
       <section aria-labelledby="results-title" className="mt-8">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 id="results-title" className="text-lg font-semibold">Results</h2>
-            {scan && <p className="mt-1 text-sm text-muted">Subnet <span className="font-mono text-foreground">{scan.subnet}</span> · {formatDateTime(scan.timestamp)} · timeout {scan.timeout}s · {scan.max_workers} workers</p>}
-          </div>
-          {scanList.length > 1 && (
-            <label className="text-sm"><span className="sr-only">Show a previous scan</span>
-              <select value={scanId ?? ''} onChange={(e) => setSelectedScan(Number(e.target.value))} className={field}>
-                {scanList.map((item) => <option key={item.id} value={item.id}>{formatDateTime(item.timestamp)} · {item.subnet}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
-
-        {showFallback && <DevicesTable rows={fallback} monitored={monitored} adding={adding} onMonitor={monitor} />}
-        {!showFallback && scans.state.status === 'loading' && <LoadingState label="Loading discovery history…" />}
-        {!showFallback && scans.state.status === 'error' && <ErrorState error={scans.state.error} title="Unable to load discovery history" onRetry={scans.reload} />}
-        {!showFallback && scans.state.status === 'success' && (scanList.length === 0
-          ? <EmptyState icon={<Radar size={24} />} title="No discovery has been run yet" description="Run a discovery to find devices on the local network." />
-          : <>
-              {devices.state.status === 'loading' && <LoadingState label="Loading devices…" />}
-              {devices.state.status === 'error' && <ErrorState error={devices.state.error} title="Unable to load the devices of this scan" onRetry={devices.reload} />}
-              {rows && (rows.length === 0
-                ? <EmptyState icon={<Network size={24} />} title="No devices responded" description="Try the advanced mode, which also uses ARP and TCP, or a longer timeout." />
-                : <DevicesTable rows={rows} monitored={monitored} adding={adding} onMonitor={monitor} />)}
-            </>)}
+        <h2 id="results-title" className="mb-2 text-lg font-semibold">Results</h2>
+        {fallback
+          ? <DevicesTable rows={fallback} monitor={monitor} />
+          : <DiscoveryScanResults scans={scans} selected={selectedScan} onSelect={setSelectedScan} decorate={decorate} monitor={monitor} />}
       </section>
     </>
   );

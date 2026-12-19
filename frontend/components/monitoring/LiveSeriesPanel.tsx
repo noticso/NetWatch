@@ -5,14 +5,17 @@ import useMeasurementSeries, { SERIES_CAP } from '../../hooks/useMeasurementSeri
 
 const windows = [20, 50, SERIES_CAP];
 
-export default function LiveSeriesPanel({ hostId, label, actions }: { hostId: number; label: string; actions?: ReactNode }) {
+export default function LiveSeriesPanel({ hostId, label, actions, title = 'Live trend', headingLevel = 'h2' }: {
+  hostId: number; label: string; actions?: ReactNode; title?: string; headingLevel?: 'h2' | 'h3';
+}) {
+  const Heading = headingLevel;
   const { state, reload } = useMeasurementSeries(hostId);
   const [size, setSize] = useState(50);
 
   return (
-    <section aria-labelledby="series-title" className="mt-8">
+    <section aria-labelledby={`series-title-${hostId}`} className="mt-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="series-title" className="text-lg font-semibold">Live trend · <span className="font-mono">{label}</span></h2>
+        <Heading id={`series-title-${hostId}`} className="text-lg font-semibold">{title} · <span className="font-mono">{label}</span></Heading>
         <div className="flex flex-wrap items-center gap-3">
         {actions}
         <div role="group" aria-label="Measurements shown" className="flex rounded-md border border-border p-0.5">

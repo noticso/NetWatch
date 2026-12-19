@@ -20,7 +20,7 @@ function ScanResults({ scanId }: { scanId: number }) {
   return <PortResultsTable rows={state.data} />;
 }
 
-export default function ScanHistory({ hosts, revision, focusTarget }: { hosts: HostOverview[]; revision: number; focusTarget: string | null }) {
+export default function ScanHistory({ hosts, revision, focusTarget, title = 'Previous scans' }: { hosts: HostOverview[]; revision: number; focusTarget: string | null; title?: string }) {
   const [hostId, setHostId] = useState<number | null>(null);
   const [scanId, setScanId] = useState<number | null>(null);
   const focused = hosts.find(({ host }) => host.ip_address === focusTarget || host.hostname === focusTarget)?.host.id;
@@ -31,7 +31,7 @@ export default function ScanHistory({ hosts, revision, focusTarget }: { hosts: H
 
   return (
     <section aria-labelledby="history-title" className="mt-10">
-      <h2 id="history-title" className="mb-4 text-lg font-semibold">Previous scans</h2>
+      <h2 id="history-title" className="mb-4 text-lg font-semibold">{title}</h2>
       {hosts.length === 0 ? <EmptyState icon={<History size={24} />} title="No registered hosts" description="Scanned hosts appear here after their first scan." /> : (
         <>
           <div className="mb-4 flex flex-wrap gap-3">

@@ -167,7 +167,7 @@ def int02():
     with temporary_database() as db_path:
         with patch(f"{MODULE}.resolve_hostname", return_value=[]), \
              patch(f"{MODULE}.measure_statistics") as measure, \
-             patch(f"{MODULE}.get_connection") as connect:
+             patch(f"{MODULE}.database_transaction") as connect:
 
             result = monitor_and_save(db_path, "invalid.local")
 
@@ -286,7 +286,7 @@ def int04():
 def int05():
     with temporary_database() as db_path:
         with patch(f"{MODULE}.discover_hosts") as discover, \
-             patch(f"{MODULE}.get_connection") as connect:
+             patch(f"{MODULE}.database_transaction") as connect:
 
             for subnet in ("invalid", "192.168.999.0/24", "10.0.0.0/8"):
                 try:

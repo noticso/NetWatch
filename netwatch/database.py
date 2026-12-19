@@ -1,12 +1,35 @@
 import sqlite3
 from datetime import datetime, timezone
 from .services import get_service_name
+from contextlib import contextmanager
+from collections.abc import Iterator
+
+
+
+
 
 def get_connection(db_path: str, check_same_thread: bool = True) -> sqlite3.Connection:
     connection = sqlite3.connect(db_path, check_same_thread=check_same_thread)
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
+@contextmanager
+def database_transaction(
+    db_path: str
+) -> Iterator[sqlite3.Connection]:
+    connection = get_connection(db_path)
+    try:
+  
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+    
 def initialize_database(db_path: str, schema_path: str) -> None:
     connection = get_connection(db_path)
     try: 

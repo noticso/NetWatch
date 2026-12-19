@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 
 from api.config import get_db_path
-from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications, websocket, network
+from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications, websocket, network, info
 from contextlib import asynccontextmanager
 from netwatch.scheduler import (
     create_scheduler,
@@ -10,7 +10,7 @@ from netwatch.scheduler import (
 from .websocket_manager import ConnectionManager
 import asyncio
 from .event_dispatcher import EventDispatcher
-
+from netwatch.version import API_VERSION
 description = """
 # NetWatch — Network Monitoring and Discovery System
 
@@ -86,12 +86,16 @@ tags_metadata = [
         "description": "Scheduled host monitoring and periodic job management"
     },
     {
-    "name": "Notifications",
-    "description": "In-app notifications, unread counters and notification read management."
+        "name": "Notifications",
+        "description": "In-app notifications, unread counters and notification read management."
     },
     {
-    "name": "Network",
-    "description": "Local network interfaces and primary network information"
+        "name": "Network",
+        "description": "Local network interfaces and primary network information"
+    },
+    {
+        "name": "Info",
+        "description": "Backend version and runtime environment information"
     }
 ]
 
@@ -118,7 +122,7 @@ async def lifespan(app:FastAPI):
 app = FastAPI(
     title="NetWatch API",
     summary="Network Monitoring and Discovery System",
-    version="0.1.0",
+    version=API_VERSION,
     description=description,
     openapi_tags=tags_metadata,
     lifespan=lifespan
@@ -133,6 +137,7 @@ app.include_router(scheduler.router)
 app.include_router(notifications.router)
 app.include_router(websocket.router)
 app.include_router(network.router)
+app.include_router(info.router)
 
 @app.get("/health")
 async def health_check():

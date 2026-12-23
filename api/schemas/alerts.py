@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Annotated
+from typing import Annotated, Literal
 
 class ActiveAlertResponse(BaseModel):
     id: int
@@ -18,3 +18,9 @@ class AlertConfig(BaseModel):
     packet_loss_threshold: Annotated[float, Field(gt=0, le=100)] 
     failure_threshold: Annotated[int, Field(gt=0)]
     recovery_threshold: Annotated[int, Field(gt=0)]
+
+class AcknowledgeAlertResponse(BaseModel):
+    status: Literal["acknowledged"]
+    alert_id: int
+    acknowledged_at: str
+

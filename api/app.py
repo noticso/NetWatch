@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from api.config import get_db_path
 from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications, websocket, network, info
 from contextlib import asynccontextmanager
+from .schemas.health import HealthResponse
 from netwatch.scheduler import (
     create_scheduler,
     restore_monitoring_jobs
@@ -139,8 +140,8 @@ app.include_router(websocket.router)
 app.include_router(network.router)
 app.include_router(info.router)
 
-@app.get("/health")
-async def health_check():
+@app.get("/health", response_model=HealthResponse)
+async def health_check() -> dict:
     return {
         "status" : "ok",
         "service" : "NetWatch"

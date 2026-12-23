@@ -3,7 +3,7 @@ from api.dependencies import SchedulerDependency
 from netwatch.scheduler import get_monitoring_jobs as core_get_monitoring_jobs
 from netwatch.scheduler import add_monitoring_job as core_add_monitoring_job
 from netwatch.scheduler import remove_monitoring_job as core_remove_monitoring_job
-from ..schemas.scheduler import MonitoringJobResponse, MonitoringJobRequest
+from ..schemas.scheduler import MonitoringJobResponse, MonitoringJobRequest, RemoveMonitoringJobResponse
 from api.config import get_db_path
 from api.dependencies import EventDispatcherDependency
 from typing import Annotated
@@ -51,7 +51,7 @@ def add_monitoring_job(dispatcher: EventDispatcherDependency, scheduler: Schedul
 
     return _get_job_response(scheduler, db_path, job_id)
 
-@router.delete("/jobs/{ip_address}", status_code=200)
+@router.delete("/jobs/{ip_address}", status_code=200, response_model=RemoveMonitoringJobResponse)
 def remove_monitoring_job(scheduler: SchedulerDependency, ip_address: IPv4Address) -> dict:
     if core_remove_monitoring_job(scheduler, get_db_path(), str(ip_address)):
         return {

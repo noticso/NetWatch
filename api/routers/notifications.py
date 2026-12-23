@@ -25,15 +25,11 @@ def count_unread_notifications(connection: DatabaseDependency) -> dict:
 
 @router.post("/{notification_id}/read", status_code=200, response_model=MarkNotificationReadResponse)
 def mark_notification_as_read(connection:DatabaseDependency, notification_id: Annotated[int, Path(gt=0)]) -> dict:
-    try:
+    with connection:
         timestamp = get_utc_timestamp()
         res = db_mark_notification_as_read(connection, notification_id, timestamp)
         if res is False:
             raise HTTPException(status_code=404, detail="No unread notification found")
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
     return { 
             "notification_id": notification_id,
             "read_at": timestamp
@@ -43,13 +39,9 @@ def mark_notification_as_read(connection:DatabaseDependency, notification_id: An
 def mark_all_notifications_as_read(
     connection: DatabaseDependency
 ) -> dict:
-    try:
+    with connection:
         timestamp = get_utc_timestamp()
         res = db_mark_all_notifications_as_read(connection, timestamp)
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
     return {
         "updated_count" : res
     }

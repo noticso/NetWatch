@@ -36,18 +36,14 @@ def add_host(
     connection: DatabaseDependency
 ) -> dict:
    try:
-      create_host(connection, str(request.ip_address), request.hostname)
-      host = get_host_by_ip(connection, str(request.ip_address))
-      connection.commit()
+      with connection:
+         create_host(connection, str(request.ip_address), request.hostname)
+         host = get_host_by_ip(connection, str(request.ip_address))
    except sqlite3.IntegrityError:
-      connection.rollback()
       raise HTTPException(
          status_code=409,
          detail="Host already exists"
       )
-   except Exception:
-      connection.rollback()
-      raise
    return host
    
 @router.patch("/{ip_address}", response_model=HostResponse)
@@ -56,15 +52,10 @@ def update_host(
     request: HostUpdateRequest,
     connection: DatabaseDependency
 ) -> dict:
-   try: 
+   with connection:
       if not update_host_hostname(connection, str(ip_address), request.hostname):
          raise HTTPException(status_code=404, detail="Host not found")
       host = get_host(ip_address, connection)
-      connection.commit()
-   except Exception:
-
-      connection.rollback()
-      raise
    return host
 
 @router.delete("/{ip_address}", status_code=204)
@@ -74,23 +65,19 @@ def remove_host(
     scheduler: SchedulerDependency
 ) -> Response:
    try:
-      host = get_host(ip_address, connection)
-      for job in get_monitoring_jobs(scheduler, get_db_path()):
-          if job["host_id"] == host["id"]:
-            raise HTTPException(
-               status_code=409,
-               detail="Host has associated monitoring jobs"
-            )
-      if not delete_host(connection, str(ip_address)):
-         raise HTTPException(status_code=404, detail="Host not found")
-      connection.commit()
-   except sqlite3.IntegrityError:
-      connection.rollback()
+      with connection:
+         host = get_host(ip_address, connection)
+         for job in get_monitoring_jobs(scheduler, get_db_path()):
+            if job["host_id"] == host["id"]:
+               raise HTTPException(
+                  status_code=409,
+                  detail="Host has associated monitoring jobs"
+               )
+         if not delete_host(connection, str(ip_address)):
+            raise HTTPException(status_code=404, detail="Host not found")
+   except sqlite3.IntegrityError as exc:
       raise HTTPException(
-        status_code=409,
-        detail="Host has dependent records"
-      )
-   except Exception:
-      connection.rollback()
-      raise
+         status_code=409,
+         detail="Host has dependent records"
+      ) from exc
    return Response(status_code=204)

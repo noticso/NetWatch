@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Annotated
+from typing import Annotated, Literal
 
 
 class MonitoringJobRequest(BaseModel):
@@ -18,4 +18,8 @@ class MonitoringJobResponse(BaseModel):
 
 class MonitoringJobUpdateRequest(BaseModel):
     interval: Annotated[int, Field(ge=10, le=86400)]
+
+class RemoveMonitoringJobResponse(BaseModel):
+    status: Literal["removed"]
+    ip_address: str
 

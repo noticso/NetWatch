@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Query, Path, HTTPException
 from typing import Annotated
 from ..dependencies import DatabaseDependency
-from ..schemas.alerts import ActiveAlertResponse, AlertHistoryResponse, AlertConfig
+from ..schemas.alerts import ActiveAlertResponse, AlertHistoryResponse, AlertConfig, AcknowledgeAlertResponse
 from netwatch.database import get_active_alerts as db_get_active_alerts, get_utc_timestamp
 from netwatch.database import get_alert_history as db_get_alert_history
 from netwatch.database import get_alert_config as db_get_alert_config
@@ -28,29 +28,21 @@ def get_alert_config(connection: DatabaseDependency) -> dict:
 
 @router.put("/config", status_code=200, response_model=AlertConfig)
 def update_alert_config(connection: DatabaseDependency, request: AlertConfig) -> dict:
-    try:
+    with connection:
         db_update_alert_config(connection, **request.model_dump())
         config = db_get_alert_config(connection)
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
     return config
 
-@router.post("/{alert_id}/acknowledge", status_code=200)
+@router.post("/{alert_id}/acknowledge", status_code=200, response_model=AcknowledgeAlertResponse)
 def acknowledge_alert(
     connection: DatabaseDependency,
     alert_id: Annotated[int, Path(gt=0)]
 ) -> dict:
-    try:
+    with connection:
         timestamp = get_utc_timestamp()
         is_ack = db_acknowledge_alert(connection, alert_id, timestamp)
         if not is_ack:
             raise HTTPException(status_code=404, detail="No acknowledgeable alert found")
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
     return {
         "status": "acknowledged",
         "alert_id" : alert_id,

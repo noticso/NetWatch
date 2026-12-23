@@ -120,7 +120,7 @@ def make_statistics(latency: float = 20.0, received: int = 4):
 
 def run_monitoring(db_path: str, statistics: dict, times: int = 1):
     with (
-        patch("netwatch.persistence.resolve_hostname", return_value=[HOST]),
+        patch("netwatch.dns.resolve_hostname", return_value=[HOST]),
         patch("netwatch.persistence.measure_statistics", return_value=statistics),
     ):
         for _ in range(times):

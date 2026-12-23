@@ -12,10 +12,10 @@ logger = logging.getLogger(__name__)
 async def websocket_endpoint(websocket: WebSocket) -> None:
     manager: ConnectionManager = websocket.app.state.connection_manager
     await manager.connect(websocket)
+    logger.info("WebSocket client connected")
     try:
         while True:
             await websocket.receive_text()
-            logger.info("WebSocket client connected")
     except WebSocketDisconnect:
         logger.info("WebSocket client disconnected")
     finally:

@@ -1,6 +1,8 @@
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+from netwatch.validation import validate_target
 
 from .discovery import Port
 
@@ -11,6 +13,7 @@ class TCPScanRequest(BaseModel):
         Field(
             min_length=1, max_length=253, description="Hostname or IPv4 address to scan"
         ),
+        AfterValidator(validate_target),
     ]
     ports: Annotated[
         list[Port],

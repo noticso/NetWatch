@@ -20,7 +20,7 @@ from .discovery import (
     get_subnet_hosts,
     scan_host,
 )
-from .dns import resolve_hostname
+from .dns import resolve_allowed_ipv4_addresses
 from .icmp import measure_statistics
 from .interfaces import get_primary_network
 
@@ -41,7 +41,7 @@ def _dispatch_event(
 def monitor_and_save(
     db_path: str, hostname: str, event_callback: Callable[[dict], None] | None = None
 ) -> dict | None:
-    ip_addresses = resolve_hostname(hostname)
+    ip_addresses = resolve_allowed_ipv4_addresses(hostname)
     if not ip_addresses:
         return None
     ip_address = ip_addresses[0]
@@ -112,12 +112,16 @@ def discover_and_save(
 
 def scan_and_save(
     db_path: str, host: str, ports: list[int], timeout: float = 2.0
-) -> dict:
-    scan_results = scan_host(host, ports, timeout)
+) -> dict | None:
+    hosts = resolve_allowed_ipv4_addresses(host)
+    if not hosts:
+        return None
+    ip_address = hosts[0]
+    scan_results = scan_host(ip_address, ports, timeout)
     timestamp = get_utc_timestamp()
     with database_transaction(db_path) as connection:
         save_tcp_scan(connection, timestamp, timeout, scan_results)
-    return scan_results
+    return {**scan_results, "host": host}
 
 
 def discover_local_and_save(

@@ -71,7 +71,7 @@ def temporary_database():
 @contextmanager
 def mocked_monitoring(statistics):
     with (
-        patch("netwatch.persistence.resolve_hostname", return_value=[IP_ADDRESS]),
+        patch("netwatch.dns.resolve_hostname", return_value=[IP_ADDRESS]),
         patch("netwatch.persistence.measure_statistics", return_value=statistics),
         patch("netwatch.persistence.get_utc_timestamp", return_value=TIMESTAMP),
     ):

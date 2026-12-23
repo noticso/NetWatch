@@ -1,10 +1,14 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+from netwatch.validation import validate_target
 
 
 class MonitoringJobRequest(BaseModel):
-    hostname: Annotated[str, Field(min_length=1, max_length=253)]
+    hostname: Annotated[
+        str, Field(min_length=1, max_length=253), AfterValidator(validate_target)
+    ]
     interval: Annotated[int, Field(ge=10, le=86400)] = 60
 
 

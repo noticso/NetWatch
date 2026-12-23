@@ -1,5 +1,7 @@
 import socket
 
+from .validation import is_allowed_ipv4_target, is_valid_target
+
 
 def resolve_hostname(hostname: str) -> list[str]:
     try:
@@ -30,3 +32,12 @@ def resolve_ip(ip_address: str) -> str | None:
         return hostname
     except OSError:
         return None
+
+
+def resolve_allowed_ipv4_addresses(hostname: str) -> list[str]:
+    if not is_valid_target(hostname):
+        return []
+
+    hosts = resolve_hostname(hostname)
+
+    return [host for host in hosts if is_allowed_ipv4_target(host)]

@@ -23,8 +23,9 @@ from .database import (
     update_monitoring_job_last_run,
     update_monitoring_job_paused,
 )
-from .dns import resolve_hostname
+from .dns import resolve_allowed_ipv4_addresses
 from .persistence import monitor_and_save
+from .validation import is_allowed_ipv4_target
 
 logger = logging.getLogger(__name__)
 _monitoring_lock = RLock()
@@ -268,12 +269,20 @@ def resume_monitoring_job(
 
 def resolve_monitoring_target(hostname: str) -> str | None:
     try:
-        return str(IPv4Address(hostname))
+        ip_address = str(IPv4Address(hostname))
     except ValueError:
         pass
-    host_list = resolve_hostname(hostname)
-    if host_list == []:
+    else:
+        if is_allowed_ipv4_target(ip_address):
+            return ip_address
+
         return None
+
+    host_list = resolve_allowed_ipv4_addresses(hostname)
+
+    if not host_list:
+        return None
+
     return sorted(host_list, key=IPv4Address)[0]
 
 

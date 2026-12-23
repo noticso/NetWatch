@@ -70,7 +70,7 @@ def websocket_client(db_path):
         patch("api.routers.monitoring.get_db_path", return_value=db_path),
         patch("api.routers.scheduler.get_db_path", return_value=db_path),
         patch("api.routers.hosts.get_db_path", return_value=db_path),
-        patch("netwatch.scheduler.resolve_hostname", return_value=[IP_ADDRESS]),
+        patch("netwatch.dns.resolve_hostname", return_value=[IP_ADDRESS]),
     ):
         with TestClient(app) as client:
             yield client
@@ -79,10 +79,10 @@ def websocket_client(db_path):
 @contextmanager
 def mocked_monitoring(statistics):
     with (
-        patch("netwatch.persistence.resolve_hostname", return_value=[IP_ADDRESS]),
+        patch("netwatch.dns.resolve_hostname", return_value=[IP_ADDRESS]),
         patch("netwatch.persistence.measure_statistics", return_value=statistics),
         patch("netwatch.persistence.get_utc_timestamp", return_value=TIMESTAMP),
-        patch("netwatch.scheduler.resolve_hostname", return_value=[IP_ADDRESS]),
+        patch("netwatch.dns.resolve_hostname", return_value=[IP_ADDRESS]),
     ):
         yield
 
@@ -483,7 +483,7 @@ def test_alert_resolution_event():
 def test_invalid_hostname_no_events():
     with temporary_database() as db_path:
         callback = Mock()
-        with patch("netwatch.persistence.resolve_hostname", return_value=[]):
+        with patch("netwatch.dns.resolve_hostname", return_value=[]):
             result = monitor_and_save(db_path, "invalid-host", event_callback=callback)
         assert result is None
         callback.assert_not_called()
@@ -591,7 +591,7 @@ def test_rest_monitoring_dispatch():
 def test_rest_invalid_hostname_no_dispatch():
     with temporary_database() as db_path, websocket_client(db_path) as client:
         with (
-            patch("netwatch.persistence.resolve_hostname", return_value=[]),
+            patch("netwatch.dns.resolve_hostname", return_value=[]),
             patch.object(app.state.event_dispatcher, "dispatch") as dispatch,
         ):
             response = client.post(

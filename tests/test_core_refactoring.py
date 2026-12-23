@@ -162,7 +162,7 @@ def cr12():
 
     with temporary_database() as db_path:
         with (
-            patch("netwatch.persistence.resolve_hostname", return_value=[IP1]),
+            patch("netwatch.dns.resolve_hostname", return_value=[IP1]),
             patch("netwatch.persistence.measure_statistics", return_value=stats),
             patch("netwatch.persistence.process_alerts", return_value=events),
             patch("netwatch.persistence.logger") as logger,
@@ -188,7 +188,7 @@ def cr13():
 
     with temporary_database() as db_path:
         with (
-            patch("netwatch.persistence.resolve_hostname", return_value=[IP1]),
+            patch("netwatch.dns.resolve_hostname", return_value=[IP1]),
             patch("netwatch.persistence.measure_statistics", return_value=stats),
             patch("netwatch.persistence.process_alerts", return_value=[]),
         ):

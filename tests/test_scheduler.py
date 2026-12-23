@@ -48,7 +48,7 @@ JOB_ID = f"monitoring_{HOST}"
 JOBS_URL = "/scheduler/jobs"
 
 MONITOR_TARGET = "netwatch.scheduler.monitor_and_save"
-DNS_TARGET = "netwatch.scheduler.resolve_hostname"
+DNS_TARGET = "netwatch.dns.resolve_hostname"
 
 
 # ==================== TEST HELPERS ====================

@@ -89,7 +89,7 @@ def simulate_monitoring(db_path, rtt_avg=150.0, cycles=1):
     stats = alert_statistics(rtt_avg)
 
     with (
-        patch("netwatch.persistence.resolve_hostname", return_value=["8.8.8.8"]),
+        patch("netwatch.dns.resolve_hostname", return_value=["8.8.8.8"]),
         patch("netwatch.persistence.measure_statistics", return_value=stats),
     ):
         for _ in range(cycles):
@@ -110,7 +110,7 @@ def get_test_host_id(connection):
 def int01():
     with temporary_database() as db_path:
         with (
-            patch(f"{MODULE}.resolve_hostname", return_value=[IP]),
+            patch("netwatch.dns.resolve_hostname", return_value=[IP]),
             patch(f"{MODULE}.measure_statistics", return_value=STATISTICS) as measure,
         ):
             result = monitor_and_save(db_path, HOST)
@@ -146,7 +146,7 @@ def int01():
 def int02():
     with temporary_database() as db_path:
         with (
-            patch(f"{MODULE}.resolve_hostname", return_value=[]),
+            patch("netwatch.dns.resolve_hostname", return_value=[]),
             patch(f"{MODULE}.measure_statistics") as measure,
             patch(f"{MODULE}.database_transaction") as connect,
         ):
@@ -307,7 +307,7 @@ def int06():
 def int07():
     with temporary_database() as db_path:
         with (
-            patch(f"{MODULE}.resolve_hostname", return_value=[IP]),
+            patch("netwatch.dns.resolve_hostname", return_value=[IP]),
             patch(f"{MODULE}.measure_statistics", return_value=STATISTICS),
             patch(
                 f"{MODULE}.save_icmp_statistics",
@@ -484,7 +484,7 @@ def int12():
 def int13():
     with temporary_database() as db_path:
         with (
-            patch(f"{MODULE}.resolve_hostname", return_value=[IP]),
+            patch("netwatch.dns.resolve_hostname", return_value=[IP]),
             patch(f"{MODULE}.measure_statistics", return_value=STATISTICS),
         ):
             result = monitor_and_save(db_path, IP)
@@ -506,7 +506,7 @@ def int13():
 def int14():
     with temporary_database() as db_path:
         with (
-            patch(f"{MODULE}.resolve_hostname", return_value=[IP]),
+            patch("netwatch.dns.resolve_hostname", return_value=[IP]),
             patch(f"{MODULE}.measure_statistics", return_value=STATISTICS),
         ):
             monitor_and_save(db_path, HOST)

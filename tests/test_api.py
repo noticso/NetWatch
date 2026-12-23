@@ -725,13 +725,18 @@ def api30():
 
 
 def api31():
+    hostname = ".".join(["a" * 63] * 3 + ["a" * 62])
+
     check_invalid_post(
-        "/monitoring/icmp", MONITORING_TARGET, {"hostname": "a" * 254}, "hostname"
+        "/monitoring/icmp",
+        MONITORING_TARGET,
+        {"hostname": hostname},
+        "hostname",
     )
 
 
 def api32():
-    hostname = "a" * 253
+    hostname = ".".join(["a" * 63] * 3 + ["a" * 61])
 
     check_mocked_post(
         "/monitoring/icmp",
@@ -750,7 +755,7 @@ def api34():
     with temporary_database() as db_path:
         with api_client(db_path) as client:
             with patch(
-                "netwatch.persistence.resolve_hostname", return_value=[IP]
+                "netwatch.dns.resolve_hostname", return_value=[IP]
             ) as mock_resolve:
                 with patch(
                     "netwatch.persistence.measure_statistics", return_value=STATS.copy()
@@ -790,7 +795,7 @@ def api35():
     with temporary_database() as db_path:
         with api_client(db_path) as client:
             with patch(
-                "netwatch.persistence.resolve_hostname", return_value=[]
+                "netwatch.dns.resolve_hostname", return_value=[]
             ) as mock_resolve:
                 with patch("netwatch.persistence.measure_statistics") as mock_measure:
                     response = client.post(
@@ -2111,7 +2116,7 @@ def api138():
 def api139():
     with temporary_database() as db_path:
         with api_client(db_path) as client:
-            with patch("netwatch.scheduler.resolve_hostname", return_value=[]):
+            with patch("netwatch.dns.resolve_hostname", return_value=[]):
                 response = client.post(
                     "/scheduler/jobs",
                     json={"hostname": "invalid.local", "interval": 60},

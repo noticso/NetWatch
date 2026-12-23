@@ -870,7 +870,7 @@ def test_notification_transaction_rollback():
             connection.close()
 
         with (
-            patch("netwatch.persistence.resolve_hostname", return_value=[HOST]),
+            patch("netwatch.dns.resolve_hostname", return_value=[HOST]),
             patch(
                 "netwatch.persistence.measure_statistics",
                 return_value=make_statistics(150.0),

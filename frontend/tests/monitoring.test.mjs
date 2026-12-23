@@ -59,8 +59,10 @@ test('caps the live series and drops duplicates', () => {
 });
 
 test('validates targets and intervals like the backend', () => {
-  for (const ok of ['192.168.1.1', 'router.local', 'example.com', 'nas']) assert.equal(validateTarget(ok), null);
-  for (const bad of ['', '  ', '999.1.1.1', '1.2.3', 'bad host', '-x.com', 'a;rm -rf']) assert.notEqual(validateTarget(bad), null);
+  for (const ok of ['192.168.1.1', '8.8.8.8', '127.0.0.1', 'localhost', 'router.local', 'example.com', 'example.com.', 'nas', '3com.net']) assert.equal(validateTarget(ok), null);
+  for (const bad of ['', '  ', '999.1.1.1', '1.2.3', 'bad host', '-x.com', 'a;rm -rf', 'host.123', 'a_b.lan', '192.168.01.1']) assert.notEqual(validateTarget(bad), null, bad);
+  for (const bad of ['http://example.com', 'example.com/path', 'example.com:80', '192.168.1.1:80', '::1', '2001:db8::1']) assert.match(validateTarget(bad), /no URL, port or IPv6/, bad);
+  for (const bad of ['0.0.0.0', '169.254.1.1', '224.0.0.1', '239.255.255.250', '240.0.0.1', '255.255.255.255']) assert.match(validateTarget(bad), /not allowed/, bad);
   assert.equal(validateInterval(60), null);
   for (const bad of [9, 86401, 1.5, Number.NaN]) assert.notEqual(validateInterval(bad), null);
 });

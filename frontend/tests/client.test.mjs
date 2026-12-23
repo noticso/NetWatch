@@ -26,6 +26,9 @@ test('exposes status and FastAPI detail on HTTP errors', async () => {
   globalThis.fetch = async () => Response.json({ detail: 'Host not found' }, { status: 404 });
   await assert.rejects(apiRequest('/hosts/x', { action: 'load host', validate: anything }),
     (error) => error instanceof ApiError && error.status === 404 && error.detail === 'Host not found');
+  globalThis.fetch = async () => Response.json({ detail: [{ msg: 'Value error, Invalid IPv4 address or hostname' }] }, { status: 422 });
+  await assert.rejects(apiRequest('/x', { action: 'test', validate: () => true }),
+    (error) => error.detail === 'Invalid IPv4 address or hostname');
   globalThis.fetch = async () => Response.json({ detail: [{ msg: 'too long' }, { msg: 'bad port' }] }, { status: 422 });
   await assert.rejects(apiRequest('/tcp/scan', { action: 'scan', validate: anything }),
     (error) => error instanceof ApiError && error.detail === 'too long; bad port');

@@ -10,3 +10,10 @@ test('explains why a request failed', () => {
   assert.equal(describeError(new TypeError('fetch failed'), 'Request failed'), 'Request failed: the backend is not reachable.');
   assert.equal(describeError(new DOMException('t', 'TimeoutError'), 'Request failed'), 'Request failed: the backend did not answer in time.');
 });
+
+test('uses one message when the backend cannot use a target', () => {
+  const expected = 'Scan failed: the target could not be resolved or its address is not allowed.';
+  for (const [status, detail] of [[422, 'Unable to resolve hostname'], [422, 'Unable to resolve an allowed target'], [400, "IP Address can't be None"]]) {
+    assert.equal(describeError(new ApiError(status, 'x', detail), 'Scan failed'), expected);
+  }
+});

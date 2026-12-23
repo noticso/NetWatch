@@ -30,14 +30,15 @@ export interface RequestOptions<T> {
   invalidMessage?: string;
 }
 
-// FastAPI errors are {"detail": string} or {"detail": [{msg: ...}]} for validation.
+// FastAPI errors are {"detail": string} or {"detail": [{msg: ...}]} for validation;
+// Pydantic prefixes custom validator messages with "Value error, ".
 function readDetail(data: unknown): string | null {
   if (typeof data !== 'object' || data === null || !('detail' in data)) return null;
   const { detail } = data as { detail: unknown };
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail)) {
     const messages = detail
-      .map((item) => (typeof item === 'object' && item !== null && 'msg' in item ? String(item.msg) : null))
+      .map((item) => (typeof item === 'object' && item !== null && 'msg' in item ? String(item.msg).replace(/^Value error, /, '') : null))
       .filter((msg): msg is string => msg !== null);
     return messages.length > 0 ? messages.join('; ') : null;
   }

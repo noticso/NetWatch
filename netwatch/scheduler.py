@@ -131,7 +131,7 @@ def add_monitoring_job(
         raise ValueError("Interval must be between 10 and 86400")
     ip_address = resolve_monitoring_target(hostname)
     if ip_address is None:
-        raise ValueError("IP Address can't be None")
+        raise ValueError("Unable to resolve an allowed target")
     job_id = f"monitoring_{ip_address}"
 
     with _monitoring_transaction(scheduler, db_path, job_id) as connection:

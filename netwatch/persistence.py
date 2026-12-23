@@ -121,7 +121,7 @@ def scan_and_save(
     timestamp = get_utc_timestamp()
     with database_transaction(db_path) as connection:
         save_tcp_scan(connection, timestamp, timeout, scan_results)
-    return {**scan_results, "host": host}
+    return {**scan_results, "host": host, "ip_address": ip_address}
 
 
 def discover_local_and_save(

@@ -269,7 +269,9 @@ def int06():
 
             scan.assert_called_once_with(IP, [22, 80], 2.0)
 
-        assert result == TCP_RESULTS, "Returned TCP results must match scan results"
+        assert result == {**TCP_RESULTS, "ip_address": IP}, (
+            "Returned TCP results must match scan results"
+        )
 
         with read_database(db_path) as connection:
             hosts = get_hosts(connection)

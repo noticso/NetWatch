@@ -34,3 +34,4 @@ class TCPPortResponse(BaseModel):
 class TCPScanResponse(BaseModel):
     host: str
     ports: list[TCPPortResponse]
+    ip_address: str

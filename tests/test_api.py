@@ -71,6 +71,7 @@ TCP_RESULTS = {
         {"port": 22, "status": "open", "service": "SSH", "banner": "SSH-2.0-OpenSSH"},
         {"port": 443, "status": "closed", "service": None, "banner": None},
     ],
+    "ip_address": IP,
 }
 
 DISCOVERY_URL = "/discovery/local"
@@ -1044,6 +1045,7 @@ def api61():
             {"port": port, "status": "closed", "service": None, "banner": None}
             for port in ports
         ],
+        "ip_address": IP,
     }
 
     check_mocked_post(
@@ -2122,6 +2124,7 @@ def api139():
                     json={"hostname": "invalid.local", "interval": 60},
                 )
             assert response.status_code == 400
+            assert response.json() == {"detail": "Unable to resolve an allowed target"}
             check_response(client.get("/scheduler/jobs"), [])
             check_response(client.get("/hosts"), [])
 

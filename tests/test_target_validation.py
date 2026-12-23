@@ -274,6 +274,7 @@ def tv13():
             scan.assert_called_once_with(ip_address, [22], 2.0)
 
             assert result["host"] == hostname
+            assert result["ip_address"] == ip_address
 
         with closing(get_connection(db_path)) as connection:
             hosts = get_hosts(connection)

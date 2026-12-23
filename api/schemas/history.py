@@ -15,12 +15,14 @@ class ICMPHistoryResponse(BaseModel):
     rtt_max: float | None
     rtt_avg: float | None
 
+
 class NetworkScanHistoryResponse(BaseModel):
     id: int
     timestamp: str
     subnet: str
     max_workers: int
     timeout: float
+
 
 class NetworkScanHostResponse(BaseModel):
     host_id: int
@@ -30,11 +32,13 @@ class NetworkScanHostResponse(BaseModel):
     mac: str | None
     discovery_method: Literal["ICMP", "ARP", "TCP"]
 
+
 class TCPScanHistoryResponse(BaseModel):
     id: int
     host_id: int
     timestamp: str
     timeout: float
+
 
 class TCPScanResultResponse(BaseModel):
     id: int
@@ -48,7 +52,7 @@ class TCPScanResultResponse(BaseModel):
 class LatestICMPSummaryResponse(BaseModel):
     host_id: int
     ip_address: str
-    timestamp: str | None    
+    timestamp: str | None
     rtt_min: float | None
     rtt_max: float | None
     rtt_avg: float | None

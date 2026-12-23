@@ -1,5 +1,6 @@
 import errno
 import socket
+
 WSAECONNREFUSED = 10061
 WSAETIMEDOUT = 10060
 
@@ -8,8 +9,9 @@ TCP_ERROR_MAP = {
     errno.ECONNREFUSED: "closed",
     errno.ETIMEDOUT: "timeout",
     WSAECONNREFUSED: "closed",
-    WSAETIMEDOUT: "timeout"
+    WSAETIMEDOUT: "timeout",
 }
+
 
 def check_tcp_port(host: str, port: int, timeout: float = 2.0) -> str:
     try:
@@ -23,14 +25,9 @@ def check_tcp_port(host: str, port: int, timeout: float = 2.0) -> str:
     except (OSError, ValueError, OverflowError):
         return "unknown"
 
-def discover_tcp_host(
-        host: str,
-        ports: list[int],
-        timeout: float = 1.0
 
-) -> bool:
+def discover_tcp_host(host: str, ports: list[int], timeout: float = 1.0) -> bool:
     for port in ports:
         if check_tcp_port(host, port, timeout) in ("open", "closed"):
             return True
     return False
-

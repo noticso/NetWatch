@@ -1,6 +1,7 @@
-import psutil
-import socket
 import ipaddress
+import socket
+
+import psutil
 
 
 def get_active_interfaces() -> list[dict]:
@@ -21,42 +22,41 @@ def get_active_interfaces() -> list[dict]:
             if address.family == socket.AF_INET:
                 if address.netmask is not None:
                     ip = ipaddress.IPv4Address(address.address)
-                    if(ip.is_loopback or ip.is_link_local or ip.is_unspecified):
+                    if ip.is_loopback or ip.is_link_local or ip.is_unspecified:
                         continue
-                    interfaces.append({
-                        "name": iface,
-                        "ip_address" : str(ip),
-                        "netmask": address.netmask,
-                        "mac_address": mac_address,
-                        "speed": info.speed,
-                        "mtu": info.mtu
-                    })
+                    interfaces.append(
+                        {
+                            "name": iface,
+                            "ip_address": str(ip),
+                            "netmask": address.netmask,
+                            "mac_address": mac_address,
+                            "speed": info.speed,
+                            "mtu": info.mtu,
+                        }
+                    )
     return interfaces
+
 
 def get_local_networks() -> list[dict]:
     interfaces = get_active_interfaces()
     networks = []
     for interface in interfaces:
         network = ipaddress.IPv4Network(
-            f"{interface['ip_address']}/{interface['netmask']}",
-            strict=False
+            f"{interface['ip_address']}/{interface['netmask']}", strict=False
         )
-        networks.append(
-            {
-                **interface,
-                "subnet": str(network)
-            }
-        )
+        networks.append({**interface, "subnet": str(network)})
     return networks
 
-def get_primary_ip()-> str | None:
-    try: 
+
+def get_primary_ip() -> str | None:
+    try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.connect(("8.8.8.8", 80))
             return sock.getsockname()[0]
     except OSError:
         return None
-        
+
+
 def get_primary_network() -> dict | None:
     ip = get_primary_ip()
     if not ip:
@@ -65,5 +65,4 @@ def get_primary_network() -> dict | None:
     for network in networks:
         if network["ip_address"] == ip:
             return network
-    return None 
-
+    return None

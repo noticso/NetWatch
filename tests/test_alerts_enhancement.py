@@ -1,25 +1,23 @@
-from contextlib import contextmanager, closing
+from contextlib import closing, contextmanager
 
 from netwatch.database import (
-    get_connection,
-    upsert_host,
-    create_alert,
-    resolve_alert,
     acknowledge_alert,
+    create_alert,
     create_notification,
     get_alert_by_id,
+    get_connection,
     get_notifications,
-    mark_notification_as_read
+    mark_notification_as_read,
+    resolve_alert,
+    upsert_host,
 )
-
 from tests.test_notifications import (
-    test_db,
-    temporary_database,
     api_client,
+    check_response,
     expect_exception,
-    check_response
+    temporary_database,
+    test_db,
 )
-
 
 IP1 = "192.168.1.10"
 IP2 = "192.168.1.20"
@@ -34,13 +32,9 @@ def prepare_alerts(connection):
     host1 = upsert_host(connection, IP1, None)
     host2 = upsert_host(connection, IP2, None)
 
-    alert1 = create_alert(
-        connection, host1, "HIGH_LATENCY", "WARNING", T1
-    )
+    alert1 = create_alert(connection, host1, "HIGH_LATENCY", "WARNING", T1)
 
-    alert2 = create_alert(
-        connection, host2, "HOST_UNREACHABLE", "CRITICAL", T1
-    )
+    alert2 = create_alert(connection, host2, "HOST_UNREACHABLE", "CRITICAL", T1)
 
     acknowledge_alert(connection, alert2, T2)
     resolve_alert(connection, host2, "HOST_UNREACHABLE", T3)
@@ -52,7 +46,7 @@ def prepare_alerts(connection):
         "severity": "WARNING",
         "triggered_at": T1,
         "resolved_at": None,
-        "acknowledged_at": None
+        "acknowledged_at": None,
     }
 
     resolved = {
@@ -62,7 +56,7 @@ def prepare_alerts(connection):
         "severity": "CRITICAL",
         "triggered_at": T1,
         "resolved_at": T3,
-        "acknowledged_at": T2
+        "acknowledged_at": T2,
     }
 
     return active, resolved
@@ -71,9 +65,7 @@ def prepare_alerts(connection):
 def prepare_notifications(connection):
     active, resolved = prepare_alerts(connection)
 
-    first = create_notification(
-        connection, active["id"], "TRIGGER", "First alert", T1
-    )
+    first = create_notification(connection, active["id"], "TRIGGER", "First alert", T1)
 
     second = create_notification(
         connection, resolved["id"], "TRIGGER", "Second alert", T1
@@ -94,7 +86,7 @@ def prepare_notifications(connection):
             "created_at": T3,
             "read_at": None,
             "host_id": resolved["host_id"],
-            "ip_address": IP2
+            "ip_address": IP2,
         },
         {
             "id": second,
@@ -104,7 +96,7 @@ def prepare_notifications(connection):
             "created_at": T1,
             "read_at": None,
             "host_id": resolved["host_id"],
-            "ip_address": IP2
+            "ip_address": IP2,
         },
         {
             "id": first,
@@ -114,8 +106,8 @@ def prepare_notifications(connection):
             "created_at": T1,
             "read_at": T4,
             "host_id": active["host_id"],
-            "ip_address": IP1
-        }
+            "ip_address": IP1,
+        },
     ]
 
 
@@ -134,22 +126,19 @@ def prepared_api(prepare):
 # DATABASE - ALERT DETAIL
 # ============================================================
 
+
 def ae01():
     with test_db() as connection:
         active, _ = prepare_alerts(connection)
 
-        assert get_alert_by_id(
-            connection, active["id"]
-        ) == active
+        assert get_alert_by_id(connection, active["id"]) == active
 
 
 def ae02():
     with test_db() as connection:
         _, resolved = prepare_alerts(connection)
 
-        assert get_alert_by_id(
-            connection, resolved["id"]
-        ) == resolved
+        assert get_alert_by_id(connection, resolved["id"]) == resolved
 
 
 def ae03():
@@ -160,32 +149,24 @@ def ae03():
 def ae04():
     with test_db() as connection:
         for alert_id in (0, -1, -100):
-            expect_exception(
-                ValueError,
-                get_alert_by_id,
-                connection,
-                alert_id
-            )
+            expect_exception(ValueError, get_alert_by_id, connection, alert_id)
 
 
 def ae05():
     with test_db() as connection:
         active, _ = prepare_alerts(connection)
 
-        acknowledge_alert(
-            connection, active["id"], T2
-        )
+        acknowledge_alert(connection, active["id"], T2)
 
         active["acknowledged_at"] = T2
 
-        assert get_alert_by_id(
-            connection, active["id"]
-        ) == active
+        assert get_alert_by_id(connection, active["id"]) == active
 
 
 # ============================================================
 # DATABASE - ENRICHED NOTIFICATIONS
 # ============================================================
+
 
 def ae06():
     with test_db() as connection:
@@ -198,18 +179,14 @@ def ae07():
     with test_db() as connection:
         expected = prepare_notifications(connection)
 
-        assert get_notifications(
-            connection, unread_only=True
-        ) == expected[:2]
+        assert get_notifications(connection, unread_only=True) == expected[:2]
 
 
 def ae08():
     with test_db() as connection:
         expected = prepare_notifications(connection)
 
-        assert get_notifications(
-            connection, limit=1
-        ) == expected[:1]
+        assert get_notifications(connection, limit=1) == expected[:1]
 
 
 def ae09():
@@ -217,9 +194,7 @@ def ae09():
         expected = prepare_notifications(connection)
 
         for notification in get_notifications(connection):
-            alert = get_alert_by_id(
-                connection, notification["alert_id"]
-            )
+            alert = get_alert_by_id(connection, notification["alert_id"])
 
             assert alert is not None
             assert notification["host_id"] == alert["host_id"]
@@ -231,78 +206,55 @@ def ae09():
 # REST API - ALERT DETAIL
 # ============================================================
 
+
 def ae10():
     with prepared_api(prepare_alerts) as (client, expected):
         for alert in expected:
-            check_response(
-                client.get(f"/alerts/{alert['id']}"),
-                200,
-                alert
-            )
+            check_response(client.get(f"/alerts/{alert['id']}"), 200, alert)
 
 
 def ae11():
     with prepared_api(prepare_alerts) as (client, _):
-        check_response(
-            client.get("/alerts/99999"),
-            404,
-            {"detail": "Alert not found"}
-        )
+        check_response(client.get("/alerts/99999"), 404, {"detail": "Alert not found"})
 
 
 def ae12():
     with prepared_api(prepare_alerts) as (client, _):
         for alert_id in ("0", "-1", "abc", "1.5"):
-            check_response(
-                client.get(f"/alerts/{alert_id}"),
-                422
-            )
+            check_response(client.get(f"/alerts/{alert_id}"), 422)
 
 
 def ae13():
     with prepared_api(prepare_alerts) as (client, expected):
         active, _ = expected
 
-        check_response(
-            client.get("/alerts/active"), 200
-        )
+        check_response(client.get("/alerts/active"), 200)
 
         check_response(
-            client.get(
-                "/alerts/history",
-                params={"host_id": active["host_id"]}
-            ),
+            client.get("/alerts/history", params={"host_id": active["host_id"]}),
             200,
-            [active]
+            [active],
         )
 
-        check_response(
-            client.get("/alerts/config"), 200
-        )
+        check_response(client.get("/alerts/config"), 200)
 
 
 # ============================================================
 # REST API - ENRICHED NOTIFICATIONS
 # ============================================================
 
+
 def ae14():
     with prepared_api(prepare_notifications) as (client, expected):
-        check_response(
-            client.get("/notifications"),
-            200,
-            expected
-        )
+        check_response(client.get("/notifications"), 200, expected)
 
 
 def ae15():
     with prepared_api(prepare_notifications) as (client, expected):
         check_response(
-            client.get(
-                "/notifications",
-                params={"unread_only": True, "limit": 1}
-            ),
+            client.get("/notifications", params={"unread_only": True, "limit": 1}),
             200,
-            expected[:1]
+            expected[:1],
         )
 
 
@@ -313,15 +265,11 @@ def ae16():
         check_response(response, 200)
 
         for notification in response.json():
-            alert_response = client.get(
-                f"/alerts/{notification['alert_id']}"
-            )
+            alert_response = client.get(f"/alerts/{notification['alert_id']}")
 
             check_response(alert_response, 200)
 
-            assert alert_response.json()["host_id"] == (
-                notification["host_id"]
-            )
+            assert alert_response.json()["host_id"] == (notification["host_id"])
 
 
 # ============================================================
@@ -344,7 +292,7 @@ TESTS = [
     ("API Static Routes Compatibility", ae13),
     ("API Enriched Notifications", ae14),
     ("API Notification Filter and Limit", ae15),
-    ("API Notification Alert Navigation", ae16)
+    ("API Notification Alert Navigation", ae16),
 ]
 
 

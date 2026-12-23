@@ -1,13 +1,8 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch, mock_open
+from unittest.mock import mock_open, patch
 
-from netwatch.oui import (
-    normalize_mac,
-    load_oui_database,
-    identify_vendor
-)
-
+from netwatch.oui import identify_vendor, load_oui_database, normalize_mac
 
 OUI_CONTENT = """
 OUI Registry
@@ -31,7 +26,7 @@ VENDORS = {
     "001B63": "Apple, Inc.",
     "000C29": "VMware, Inc.",
     "001122": "Example Corporation",
-    "AABBCC": "Lowercase Corporation"
+    "AABBCC": "Lowercase Corporation",
 }
 
 
@@ -39,28 +34,21 @@ VENDORS = {
 # MAC NORMALIZATION
 # ============================================================
 
+
 def oui01():
-    assert normalize_mac(
-        "00:1B:63:84:45:E6"
-    ) == "001B638445E6"
+    assert normalize_mac("00:1B:63:84:45:E6") == "001B638445E6"
 
 
 def oui02():
-    assert normalize_mac(
-        "00-1B-63-84-45-E6"
-    ) == "001B638445E6"
+    assert normalize_mac("00-1B-63-84-45-E6") == "001B638445E6"
 
 
 def oui03():
-    assert normalize_mac(
-        "001b638445e6"
-    ) == "001B638445E6"
+    assert normalize_mac("001b638445e6") == "001B638445E6"
 
 
 def oui04():
-    assert normalize_mac(
-        "00:1b:63:84:45:e6"
-    ) == "001B638445E6"
+    assert normalize_mac("00:1b:63:84:45:e6") == "001B638445E6"
 
 
 def oui05():
@@ -68,21 +56,15 @@ def oui05():
 
 
 def oui06():
-    assert normalize_mac(
-        "001B638445E600"
-    ) is None
+    assert normalize_mac("001B638445E600") is None
 
 
 def oui07():
-    assert normalize_mac(
-        "001B638445G6"
-    ) is None
+    assert normalize_mac("001B638445G6") is None
 
 
 def oui08():
-    assert normalize_mac(
-        "00:1B:63:84:45:E6ZZZ"
-    ) is None
+    assert normalize_mac("00:1B:63:84:45:E6ZZZ") is None
 
 
 def oui09():
@@ -93,14 +75,12 @@ def oui09():
 # OUI DATABASE LOADING
 # ============================================================
 
+
 def oui10():
     load_oui_database.cache_clear()
 
     try:
-        with patch(
-            "pathlib.Path.open",
-            mock_open(read_data=OUI_CONTENT)
-        ):
+        with patch("pathlib.Path.open", mock_open(read_data=OUI_CONTENT)):
             result = load_oui_database()
 
             assert result == VENDORS
@@ -113,10 +93,7 @@ def oui11():
     load_oui_database.cache_clear()
 
     try:
-        with patch(
-            "pathlib.Path.open",
-            mock_open(read_data=OUI_CONTENT)
-        ):
+        with patch("pathlib.Path.open", mock_open(read_data=OUI_CONTENT)):
             result = load_oui_database()
 
             assert "AABBCC" in result
@@ -130,10 +107,7 @@ def oui12():
     load_oui_database.cache_clear()
 
     try:
-        with patch(
-            "pathlib.Path.open",
-            mock_open(read_data=OUI_CONTENT)
-        ):
+        with patch("pathlib.Path.open", mock_open(read_data=OUI_CONTENT)):
             result = load_oui_database()
 
             assert "INVALID" not in result
@@ -148,13 +122,8 @@ def oui13():
 
     try:
         with (
-            patch(
-                "pathlib.Path.open",
-                side_effect=FileNotFoundError
-            ),
-            patch(
-                "netwatch.oui.logger.warning"
-            ) as warning
+            patch("pathlib.Path.open", side_effect=FileNotFoundError),
+            patch("netwatch.oui.logger.warning") as warning,
         ):
             assert load_oui_database() == {}
 
@@ -168,10 +137,7 @@ def oui14():
     load_oui_database.cache_clear()
 
     try:
-        with patch(
-            "pathlib.Path.open",
-            mock_open(read_data=OUI_CONTENT)
-        ) as file:
+        with patch("pathlib.Path.open", mock_open(read_data=OUI_CONTENT)) as file:
             first = load_oui_database()
             second = load_oui_database()
             third = load_oui_database()
@@ -194,10 +160,7 @@ def oui15():
     load_oui_database.cache_clear()
 
     try:
-        with patch(
-            "pathlib.Path.open",
-            mock_open(read_data="")
-        ):
+        with patch("pathlib.Path.open", mock_open(read_data="")):
             assert load_oui_database() == {}
 
     finally:
@@ -219,15 +182,9 @@ def oui16():
 
             oui_path = data_directory / "oui.txt"
 
-            oui_path.write_text(
-                OUI_CONTENT,
-                encoding="utf-8"
-            )
+            oui_path.write_text(OUI_CONTENT, encoding="utf-8")
 
-            with patch(
-                "netwatch.oui.__file__",
-                str(module_directory / "oui.py")
-            ):
+            with patch("netwatch.oui.__file__", str(module_directory / "oui.py")):
                 assert load_oui_database() == VENDORS
 
     finally:
@@ -238,126 +195,77 @@ def oui16():
 # VENDOR IDENTIFICATION
 # ============================================================
 
+
 def oui17():
-    with patch(
-        "netwatch.oui.load_oui_database",
-        return_value=VENDORS
-    ):
-        assert identify_vendor(
-            "00:1B:63:84:45:E6"
-        ) == "Apple, Inc."
+    with patch("netwatch.oui.load_oui_database", return_value=VENDORS):
+        assert identify_vendor("00:1B:63:84:45:E6") == "Apple, Inc."
 
 
 def oui18():
-    with patch(
-        "netwatch.oui.load_oui_database",
-        return_value=VENDORS
-    ):
-        assert identify_vendor(
-            "00-0C-29-12-34-56"
-        ) == "VMware, Inc."
+    with patch("netwatch.oui.load_oui_database", return_value=VENDORS):
+        assert identify_vendor("00-0C-29-12-34-56") == "VMware, Inc."
 
 
 def oui19():
-    with patch(
-        "netwatch.oui.load_oui_database",
-        return_value=VENDORS
-    ):
-        assert identify_vendor(
-            "001b638445e6"
-        ) == "Apple, Inc."
+    with patch("netwatch.oui.load_oui_database", return_value=VENDORS):
+        assert identify_vendor("001b638445e6") == "Apple, Inc."
 
 
 def oui20():
-    with patch(
-        "netwatch.oui.load_oui_database",
-        return_value=VENDORS
-    ):
-        assert identify_vendor(
-            "00:FF:EE:12:34:56"
-        ) is None
+    with patch("netwatch.oui.load_oui_database", return_value=VENDORS):
+        assert identify_vendor("00:FF:EE:12:34:56") is None
 
 
 def oui21():
-    with patch(
-        "netwatch.oui.load_oui_database"
-    ) as database:
+    with patch("netwatch.oui.load_oui_database") as database:
         assert identify_vendor(None) is None
 
         database.assert_not_called()
 
 
 def oui22():
-    with patch(
-        "netwatch.oui.load_oui_database"
-    ) as database:
+    with patch("netwatch.oui.load_oui_database") as database:
         assert identify_vendor("INVALID") is None
 
         database.assert_not_called()
 
 
 def oui23():
-    with patch(
-        "netwatch.oui.load_oui_database"
-    ) as database:
-        assert identify_vendor(
-            "01:00:5E:12:34:56"
-        ) is None
+    with patch("netwatch.oui.load_oui_database") as database:
+        assert identify_vendor("01:00:5E:12:34:56") is None
 
         database.assert_not_called()
 
 
 def oui24():
-    with patch(
-        "netwatch.oui.load_oui_database"
-    ) as database:
-        assert identify_vendor(
-            "02:1B:63:84:45:E6"
-        ) is None
+    with patch("netwatch.oui.load_oui_database") as database:
+        assert identify_vendor("02:1B:63:84:45:E6") is None
 
         database.assert_not_called()
 
 
 def oui25():
-    with patch(
-        "netwatch.oui.load_oui_database"
-    ) as database:
-        assert identify_vendor(
-            "FF:FF:FF:FF:FF:FF"
-        ) is None
+    with patch("netwatch.oui.load_oui_database") as database:
+        assert identify_vendor("FF:FF:FF:FF:FF:FF") is None
 
         database.assert_not_called()
 
 
 def oui26():
-    with patch(
-        "netwatch.oui.load_oui_database"
-    ) as database:
-        assert identify_vendor(
-            "03:11:22:33:44:55"
-        ) is None
+    with patch("netwatch.oui.load_oui_database") as database:
+        assert identify_vendor("03:11:22:33:44:55") is None
 
         database.assert_not_called()
 
 
 def oui27():
-    with patch(
-        "netwatch.oui.load_oui_database",
-        return_value={}
-    ):
-        assert identify_vendor(
-            "00:1B:63:84:45:E6"
-        ) is None
+    with patch("netwatch.oui.load_oui_database", return_value={}):
+        assert identify_vendor("00:1B:63:84:45:E6") is None
 
 
 def oui28():
-    with patch(
-        "netwatch.oui.load_oui_database",
-        return_value=VENDORS
-    ):
-        assert identify_vendor(
-            "00:1B:63:00:00:01"
-        ) == identify_vendor(
+    with patch("netwatch.oui.load_oui_database", return_value=VENDORS):
+        assert identify_vendor("00:1B:63:00:00:01") == identify_vendor(
             "00:1B:63:FF:FF:FE"
         )
 
@@ -394,13 +302,14 @@ TESTS = [
     (oui25, "Broadcast Address Rejection"),
     (oui26, "Combined Flag Rejection"),
     (oui27, "Unavailable Database Lookup"),
-    (oui28, "OUI Prefix Independence")
+    (oui28, "OUI Prefix Independence"),
 ]
 
 
 # ============================================================
 # TEST RUNNER
 # ============================================================
+
 
 def main():
     print("\n" + "=" * 70)
@@ -414,16 +323,10 @@ def main():
             test()
             passed += 1
 
-            print(
-                f"Test OUI-{index:02d} "
-                f"{name} - PASSED"
-            )
+            print(f"Test OUI-{index:02d} {name} - PASSED")
 
         except Exception as error:
-            print(
-                f"Test OUI-{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test OUI-{index:02d} {name} - FAILED: {error!r}")
 
             raise
 

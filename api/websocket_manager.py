@@ -1,5 +1,6 @@
 from fastapi import WebSocket, WebSocketDisconnect
 
+
 class ConnectionManager:
     def __init__(self):
         self.active_connections: list[WebSocket] = []
@@ -11,12 +12,8 @@ class ConnectionManager:
     def disconnect(self, websocket: WebSocket) -> None:
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
-            
-    async def send_personal_message(
-        self,
-        message: dict,
-        websocket: WebSocket
-    ) -> None:
+
+    async def send_personal_message(self, message: dict, websocket: WebSocket) -> None:
         if websocket in self.active_connections:
             await websocket.send_json(message)
 

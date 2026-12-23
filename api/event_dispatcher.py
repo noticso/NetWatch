@@ -1,12 +1,16 @@
 import asyncio
-from .websocket_manager import ConnectionManager
 import logging
 from concurrent.futures import Future
 
+from .websocket_manager import ConnectionManager
+
 logger = logging.getLogger(__name__)
 
+
 class EventDispatcher:
-    def __init__(self, manager: ConnectionManager, loop: asyncio.AbstractEventLoop) -> None:
+    def __init__(
+        self, manager: ConnectionManager, loop: asyncio.AbstractEventLoop
+    ) -> None:
         self.manager = manager
         self.loop = loop
 
@@ -17,7 +21,7 @@ class EventDispatcher:
         coroutine = self.manager.broadcast(message)
         try:
             res = asyncio.run_coroutine_threadsafe(coroutine, self.loop)
-            
+
         except RuntimeError:
             coroutine.close()
             logger.exception("Failed to schedule broadcast")

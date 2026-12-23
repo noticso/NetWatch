@@ -1,5 +1,6 @@
 import os
 
+
 def get_db_path() -> str:
     db_path = os.getenv("NETWATCH_DB_PATH")
     if not db_path:

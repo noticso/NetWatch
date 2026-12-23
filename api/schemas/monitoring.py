@@ -1,8 +1,18 @@
-from pydantic import BaseModel, Field
 from typing import Annotated
 
+from pydantic import BaseModel, Field
+
+
 class ICMPMonitoringRequest(BaseModel):
-    hostname : Annotated[str, Field(min_length=1, max_length=253, description="Hostname or IPv4 address to monitor")]
+    hostname: Annotated[
+        str,
+        Field(
+            min_length=1,
+            max_length=253,
+            description="Hostname or IPv4 address to monitor",
+        ),
+    ]
+
 
 class ICMPMonitoringResponse(BaseModel):
     packets_sent: int

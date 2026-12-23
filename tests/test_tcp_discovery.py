@@ -1,8 +1,7 @@
-
 from unittest.mock import patch
-from netwatch.tcp import discover_tcp_host
-from netwatch.discovery import discover_tcp_hosts
 
+from netwatch.discovery import discover_tcp_hosts
+from netwatch.tcp import discover_tcp_host
 
 # CONSTANTS
 
@@ -12,56 +11,40 @@ DISCOVERY_MODULE = "netwatch.discovery"
 HOST = "192.168.1.1"
 PORTS = [80, 443, 22]
 
-HOSTS = [
-    "192.168.1.1",
-    "192.168.1.12",
-    "192.168.1.25"
-]
+HOSTS = ["192.168.1.1", "192.168.1.12", "192.168.1.25"]
 
 
 # TESTS
 
+
 def tcp01():
-    with patch(
-        f"{TCP_MODULE}.check_tcp_port",
-        return_value="open"
-    ):
+    with patch(f"{TCP_MODULE}.check_tcp_port", return_value="open"):
         assert discover_tcp_host(HOST, PORTS) is True
 
 
 def tcp02():
-    with patch(
-        f"{TCP_MODULE}.check_tcp_port",
-        return_value="closed"
-    ):
+    with patch(f"{TCP_MODULE}.check_tcp_port", return_value="closed"):
         assert discover_tcp_host(HOST, PORTS) is True
 
 
 def tcp03():
     with patch(
-        f"{TCP_MODULE}.check_tcp_port",
-        side_effect=["timeout", "unknown", "timeout"]
+        f"{TCP_MODULE}.check_tcp_port", side_effect=["timeout", "unknown", "timeout"]
     ) as check:
-
         assert discover_tcp_host(HOST, PORTS) is False
         assert check.call_count == len(PORTS)
 
 
 def tcp04():
-    with patch(
-        f"{TCP_MODULE}.check_tcp_port"
-    ) as check:
-
+    with patch(f"{TCP_MODULE}.check_tcp_port") as check:
         assert discover_tcp_host(HOST, []) is False
         check.assert_not_called()
 
 
 def tcp05():
     with patch(
-        f"{TCP_MODULE}.check_tcp_port",
-        side_effect=["timeout", "closed"]
+        f"{TCP_MODULE}.check_tcp_port", side_effect=["timeout", "closed"]
     ) as check:
-
         assert discover_tcp_host(HOST, PORTS) is True
         assert check.call_count == 2
 
@@ -71,93 +54,52 @@ def tcp06():
         return host != HOSTS[1]
 
     with patch(
-        f"{DISCOVERY_MODULE}.discover_tcp_host",
-        side_effect=simulate_discovery
+        f"{DISCOVERY_MODULE}.discover_tcp_host", side_effect=simulate_discovery
     ) as discover:
-
-        assert discover_tcp_hosts(HOSTS, PORTS) == [
-            {"ip": HOSTS[0]},
-            {"ip": HOSTS[2]}
-        ]
+        assert discover_tcp_hosts(HOSTS, PORTS) == [{"ip": HOSTS[0]}, {"ip": HOSTS[2]}]
 
         assert discover.call_count == len(HOSTS)
 
 
 def tcp07():
     with (
-        patch(
-            f"{DISCOVERY_MODULE}.discover_tcp_host",
-            return_value=True
-        ),
+        patch(f"{DISCOVERY_MODULE}.discover_tcp_host", return_value=True),
         patch(
             f"{DISCOVERY_MODULE}.as_completed",
-            side_effect=lambda futures: reversed(list(futures))
-        )
+            side_effect=lambda futures: reversed(list(futures)),
+        ),
     ):
         assert discover_tcp_hosts(HOSTS, PORTS) == [
             {"ip": HOSTS[0]},
             {"ip": HOSTS[1]},
-            {"ip": HOSTS[2]}
+            {"ip": HOSTS[2]},
         ]
 
 
 def tcp08():
-    with patch(
-        f"{DISCOVERY_MODULE}.discover_tcp_host"
-    ) as discover:
-
+    with patch(f"{DISCOVERY_MODULE}.discover_tcp_host") as discover:
         assert discover_tcp_hosts([], PORTS) == []
         discover.assert_not_called()
 
 
 def tcp09():
-    with patch(
-        f"{DISCOVERY_MODULE}.discover_tcp_host",
-        return_value=False
-    ):
+    with patch(f"{DISCOVERY_MODULE}.discover_tcp_host", return_value=False):
         assert discover_tcp_hosts(HOSTS, PORTS) == []
 
 
 def tcp10():
-    with patch(
-        f"{TCP_MODULE}.check_tcp_port",
-        return_value="open"
-    ) as check:
+    with patch(f"{TCP_MODULE}.check_tcp_port", return_value="open") as check:
+        assert discover_tcp_host(HOST, PORTS, timeout=2.5) is True
 
-        assert discover_tcp_host(
-            HOST,
-            PORTS,
-            timeout=2.5
-        ) is True
+        check.assert_called_once_with(HOST, PORTS[0], 2.5)
 
-        check.assert_called_once_with(
-            HOST,
-            PORTS[0],
-            2.5
-        )
+    with patch(f"{DISCOVERY_MODULE}.discover_tcp_host", return_value=True) as discover:
+        result = discover_tcp_hosts(HOSTS, PORTS, timeout=2.5, max_workers=1)
 
-    with patch(
-        f"{DISCOVERY_MODULE}.discover_tcp_host",
-        return_value=True
-    ) as discover:
-
-        result = discover_tcp_hosts(
-            HOSTS,
-            PORTS,
-            timeout=2.5,
-            max_workers=1
-        )
-
-        assert result == [
-            {"ip": host} for host in HOSTS
-        ]
+        assert result == [{"ip": host} for host in HOSTS]
 
         for host in HOSTS:
-            discover.assert_any_call(
-                host,
-                PORTS,
-                2.5
-            )
+            discover.assert_any_call(host, PORTS, 2.5)
 
 
 # TEST REGISTRY
@@ -172,7 +114,7 @@ TESTS = [
     (tcp07, "Host Ordering"),
     (tcp08, "Empty Host List"),
     (tcp09, "All Hosts Unresponsive"),
-    (tcp10, "Custom Timeout & Workers")
+    (tcp10, "Custom Timeout & Workers"),
 ]
 
 
@@ -188,10 +130,7 @@ if __name__ == "__main__":
             print(f"Test TCP-{index:02d} {name} - PASSED")
 
         except Exception as error:
-            print(
-                f"Test TCP-{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test TCP-{index:02d} {name} - FAILED: {error!r}")
 
     print(f"\nTests passed: {passed}/{len(TESTS)}")
 

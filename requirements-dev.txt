@@ -1,0 +1,6 @@
+-r requirements.txt
+
+ruff==0.17.8
+mypy==2.5.0
+httpx==0.29.0
+types-psutil==7.2.2.20261223

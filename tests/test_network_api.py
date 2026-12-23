@@ -8,16 +8,13 @@ from fastapi.testclient import TestClient
 from api.app import app
 from netwatch.database import initialize_database
 
-
 # ============================================================
 # CONSTANTS
 # ============================================================
 
 MODULE = "api.routers.network"
 
-SCHEMA = str(
-    Path(__file__).resolve().parent.parent / "data" / "schema.sql"
-)
+SCHEMA = str(Path(__file__).resolve().parent.parent / "data" / "schema.sql")
 
 NETWORK = {
     "name": "Ethernet",
@@ -26,7 +23,7 @@ NETWORK = {
     "subnet": "192.168.1.128/26",
     "mac_address": "AA:BB:CC:DD:EE:FF",
     "speed": 1000,
-    "mtu": 1500
+    "mtu": 1500,
 }
 
 SECOND_NETWORK = {
@@ -36,13 +33,14 @@ SECOND_NETWORK = {
     "subnet": "192.168.0.0/24",
     "mac_address": "11:22:33:44:55:66",
     "speed": 300,
-    "mtu": 1500
+    "mtu": 1500,
 }
 
 
 # ============================================================
 # HELPERS
 # ============================================================
+
 
 @contextmanager
 def api_client():
@@ -51,10 +49,7 @@ def api_client():
 
         initialize_database(db_path, SCHEMA)
 
-        with patch(
-            "api.app.get_db_path",
-            return_value=db_path
-        ):
+        with patch("api.app.get_db_path", return_value=db_path):
             with TestClient(app) as client:
                 yield client
 
@@ -63,11 +58,11 @@ def api_client():
 # NETWORK INTERFACES ENDPOINT
 # ============================================================
 
+
 def netapi01():
     with api_client() as client:
         with patch(
-            f"{MODULE}.core_get_local_networks",
-            return_value=[NETWORK]
+            f"{MODULE}.core_get_local_networks", return_value=[NETWORK]
         ) as get_networks:
             response = client.get("/network/interfaces")
 
@@ -80,25 +75,18 @@ def netapi01():
 def netapi02():
     with api_client() as client:
         with patch(
-            f"{MODULE}.core_get_local_networks",
-            return_value=[NETWORK, SECOND_NETWORK]
+            f"{MODULE}.core_get_local_networks", return_value=[NETWORK, SECOND_NETWORK]
         ):
             response = client.get("/network/interfaces")
 
             assert response.status_code == 200
 
-            assert response.json() == [
-                NETWORK,
-                SECOND_NETWORK
-            ]
+            assert response.json() == [NETWORK, SECOND_NETWORK]
 
 
 def netapi03():
     with api_client() as client:
-        with patch(
-            f"{MODULE}.core_get_local_networks",
-            return_value=[]
-        ):
+        with patch(f"{MODULE}.core_get_local_networks", return_value=[]):
             response = client.get("/network/interfaces")
 
             assert response.status_code == 200
@@ -106,16 +94,10 @@ def netapi03():
 
 
 def netapi04():
-    network = {
-        **NETWORK,
-        "mac_address": None
-    }
+    network = {**NETWORK, "mac_address": None}
 
     with api_client() as client:
-        with patch(
-            f"{MODULE}.core_get_local_networks",
-            return_value=[network]
-        ):
+        with patch(f"{MODULE}.core_get_local_networks", return_value=[network]):
             response = client.get("/network/interfaces")
 
             assert response.status_code == 200
@@ -123,16 +105,10 @@ def netapi04():
 
 
 def netapi05():
-    network = {
-        **NETWORK,
-        "speed": 0
-    }
+    network = {**NETWORK, "speed": 0}
 
     with api_client() as client:
-        with patch(
-            f"{MODULE}.core_get_local_networks",
-            return_value=[network]
-        ):
+        with patch(f"{MODULE}.core_get_local_networks", return_value=[network]):
             response = client.get("/network/interfaces")
 
             assert response.status_code == 200
@@ -143,11 +119,11 @@ def netapi05():
 # PRIMARY NETWORK ENDPOINT
 # ============================================================
 
+
 def netapi06():
     with api_client() as client:
         with patch(
-            f"{MODULE}.core_get_primary_network",
-            return_value=NETWORK
+            f"{MODULE}.core_get_primary_network", return_value=NETWORK
         ) as get_primary:
             response = client.get("/network/primary")
 
@@ -159,31 +135,19 @@ def netapi06():
 
 def netapi07():
     with api_client() as client:
-        with patch(
-            f"{MODULE}.core_get_primary_network",
-            return_value=None
-        ):
+        with patch(f"{MODULE}.core_get_primary_network", return_value=None):
             response = client.get("/network/primary")
 
             assert response.status_code == 404
 
-            assert response.json() == {
-                "detail": "Primary network not found"
-            }
+            assert response.json() == {"detail": "Primary network not found"}
 
 
 def netapi08():
-    network = {
-        **NETWORK,
-        "mac_address": None,
-        "speed": 0
-    }
+    network = {**NETWORK, "mac_address": None, "speed": 0}
 
     with api_client() as client:
-        with patch(
-            f"{MODULE}.core_get_primary_network",
-            return_value=network
-        ):
+        with patch(f"{MODULE}.core_get_primary_network", return_value=network):
             response = client.get("/network/primary")
 
             assert response.status_code == 200
@@ -194,6 +158,7 @@ def netapi08():
 # RESPONSE MODEL TESTS
 # ============================================================
 
+
 def netapi09():
     expected_fields = {
         "name",
@@ -202,14 +167,11 @@ def netapi09():
         "subnet",
         "mac_address",
         "speed",
-        "mtu"
+        "mtu",
     }
 
     with api_client() as client:
-        with patch(
-            f"{MODULE}.core_get_local_networks",
-            return_value=[NETWORK]
-        ):
+        with patch(f"{MODULE}.core_get_local_networks", return_value=[NETWORK]):
             response = client.get("/network/interfaces")
 
             assert response.status_code == 200
@@ -217,16 +179,10 @@ def netapi09():
 
 
 def netapi10():
-    network = {
-        **NETWORK,
-        "internal_property": "not exposed"
-    }
+    network = {**NETWORK, "internal_property": "not exposed"}
 
     with api_client() as client:
-        with patch(
-            f"{MODULE}.core_get_primary_network",
-            return_value=network
-        ):
+        with patch(f"{MODULE}.core_get_primary_network", return_value=network):
             response = client.get("/network/primary")
 
             assert response.status_code == 200
@@ -238,6 +194,7 @@ def netapi10():
 # ============================================================
 # ROUTER AND OPENAPI INTEGRATION
 # ============================================================
+
 
 def netapi11():
     with api_client() as client:
@@ -254,13 +211,9 @@ def netapi11():
         assert "get" in paths["/network/interfaces"]
         assert "get" in paths["/network/primary"]
 
-        assert "Network" in paths[
-            "/network/interfaces"
-        ]["get"]["tags"]
+        assert "Network" in paths["/network/interfaces"]["get"]["tags"]
 
-        assert "Network" in paths[
-            "/network/primary"
-        ]["get"]["tags"]
+        assert "Network" in paths["/network/primary"]["get"]["tags"]
 
 
 def netapi12():
@@ -271,16 +224,11 @@ def netapi12():
 
         schema = response.json()
 
-        tags = [
-            tag["name"]
-            for tag in schema.get("tags", [])
-        ]
+        tags = [tag["name"] for tag in schema.get("tags", [])]
 
         assert "Network" in tags
 
-        assert "NetworkInterfaceResponse" in (
-            schema["components"]["schemas"]
-        )
+        assert "NetworkInterfaceResponse" in (schema["components"]["schemas"])
 
 
 def netapi13():
@@ -291,17 +239,13 @@ def netapi13():
 
         paths = response.json()["paths"]
 
-        interfaces_schema = paths[
-            "/network/interfaces"
-        ]["get"]["responses"]["200"]["content"][
-            "application/json"
-        ]["schema"]
+        interfaces_schema = paths["/network/interfaces"]["get"]["responses"]["200"][
+            "content"
+        ]["application/json"]["schema"]
 
-        primary_schema = paths[
-            "/network/primary"
-        ]["get"]["responses"]["200"]["content"][
-            "application/json"
-        ]["schema"]
+        primary_schema = paths["/network/primary"]["get"]["responses"]["200"][
+            "content"
+        ]["application/json"]["schema"]
 
         assert interfaces_schema["type"] == "array"
 
@@ -318,16 +262,12 @@ def netapi13():
 # ENDPOINT ISOLATION
 # ============================================================
 
+
 def netapi14():
     with api_client() as client:
         with (
-            patch(
-                f"{MODULE}.core_get_local_networks",
-                return_value=[NETWORK]
-            ),
-            patch(
-                f"{MODULE}.core_get_primary_network"
-            ) as get_primary
+            patch(f"{MODULE}.core_get_local_networks", return_value=[NETWORK]),
+            patch(f"{MODULE}.core_get_primary_network") as get_primary,
         ):
             response = client.get("/network/interfaces")
 
@@ -339,13 +279,8 @@ def netapi14():
 def netapi15():
     with api_client() as client:
         with (
-            patch(
-                f"{MODULE}.core_get_primary_network",
-                return_value=NETWORK
-            ),
-            patch(
-                f"{MODULE}.core_get_local_networks"
-            ) as get_networks
+            patch(f"{MODULE}.core_get_primary_network", return_value=NETWORK),
+            patch(f"{MODULE}.core_get_local_networks") as get_networks,
         ):
             response = client.get("/network/primary")
 
@@ -373,13 +308,14 @@ TESTS = [
     (netapi12, "OpenAPI Metadata"),
     (netapi13, "OpenAPI Response Schemas"),
     (netapi14, "Interfaces Endpoint Isolation"),
-    (netapi15, "Primary Endpoint Isolation")
+    (netapi15, "Primary Endpoint Isolation"),
 ]
 
 
 # ============================================================
 # TEST RUNNER
 # ============================================================
+
 
 def main():
     print("\n" + "=" * 70)
@@ -393,16 +329,10 @@ def main():
             test()
             passed += 1
 
-            print(
-                f"Test NETAPI-{index:02d} "
-                f"{name} - PASSED"
-            )
+            print(f"Test NETAPI-{index:02d} {name} - PASSED")
 
         except Exception as error:
-            print(
-                f"Test NETAPI-{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test NETAPI-{index:02d} {name} - FAILED: {error!r}")
 
             raise
 

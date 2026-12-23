@@ -1,35 +1,27 @@
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from contextlib import contextmanager
 from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from netwatch.database import (
-    initialize_database,
-    get_connection,
-    upsert_host,
-    get_tcp_scan_results
-)
-
-from netwatch.services import (
-    get_service_name,
-    identify_service
-)
-
-from api.schemas.history import TCPScanResultResponse
 from api.routers.history import router
-
+from api.schemas.history import TCPScanResultResponse
+from netwatch.database import (
+    get_connection,
+    get_tcp_scan_results,
+    initialize_database,
+    upsert_host,
+)
+from netwatch.services import get_service_name, identify_service
 
 # ============================================================
 # CONSTANTS
 # ============================================================
 
-SCHEMA = str(
-    Path(__file__).resolve().parent.parent / "data" / "schema.sql"
-)
+SCHEMA = str(Path(__file__).resolve().parent.parent / "data" / "schema.sql")
 
 HOST = "192.168.1.10"
 TIMESTAMP = "2026-12-14T12:00:00+00:00"
@@ -38,6 +30,7 @@ TIMESTAMP = "2026-12-14T12:00:00+00:00"
 # ============================================================
 # HELPERS
 # ============================================================
+
 
 @contextmanager
 def temporary_database():
@@ -59,10 +52,7 @@ def http_client(db_path):
     app = FastAPI()
     app.include_router(router)
 
-    with patch(
-        "api.dependencies.get_db_path",
-        return_value=db_path
-    ):
+    with patch("api.dependencies.get_db_path", return_value=db_path):
         with TestClient(app) as client:
             yield client
 
@@ -79,7 +69,7 @@ def insert_scan(connection):
         )
         VALUES (?, ?, ?);
         """,
-        (host_id, TIMESTAMP, 2.0)
+        (host_id, TIMESTAMP, 2.0),
     )
 
     try:
@@ -88,13 +78,7 @@ def insert_scan(connection):
         cursor.close()
 
 
-def insert_result(
-    connection,
-    scan_id,
-    port,
-    status,
-    banner=None
-):
+def insert_result(connection, scan_id, port, status, banner=None):
     cursor = connection.execute(
         """
         INSERT INTO tcp_results (
@@ -105,7 +89,7 @@ def insert_result(
         )
         VALUES (?, ?, ?, ?);
         """,
-        (scan_id, port, status, banner)
+        (scan_id, port, status, banner),
     )
 
     try:
@@ -114,21 +98,14 @@ def insert_result(
         cursor.close()
 
 
-def expected_result(
-    result_id,
-    scan_id,
-    port,
-    status,
-    service=None,
-    banner=None
-):
+def expected_result(result_id, scan_id, port, status, service=None, banner=None):
     return {
         "id": result_id,
         "tcp_scan_id": scan_id,
         "port": port,
         "status": status,
         "banner": banner,
-        "service": service
+        "service": service,
     }
 
 
@@ -138,126 +115,88 @@ def expected_result(
 
 # TCP-S01 — Known Service
 
+
 def service01():
     with temporary_database() as (_, connection):
         scan_id = insert_scan(connection)
 
-        result_id = insert_result(
-            connection,
-            scan_id,
-            22,
-            "open"
-        )
+        result_id = insert_result(connection, scan_id, 22, "open")
 
-        assert get_tcp_scan_results(
-            connection, scan_id
-        ) == [
-            expected_result(
-                result_id,
-                scan_id,
-                22,
-                "open",
-                "ssh"
-            )
+        assert get_tcp_scan_results(connection, scan_id) == [
+            expected_result(result_id, scan_id, 22, "open", "ssh")
         ]
 
 
 # TCP-S02 — Unknown Service
 
+
 def service02():
     with temporary_database() as (_, connection):
         scan_id = insert_scan(connection)
 
-        insert_result(
-            connection,
-            scan_id,
-            49152,
-            "open"
-        )
+        insert_result(connection, scan_id, 49152, "open")
 
-        results = get_tcp_scan_results(
-            connection, scan_id
-        )
+        results = get_tcp_scan_results(connection, scan_id)
 
         assert results[0]["service"] == "unknown"
 
 
 # TCP-S03 — Closed Port
 
+
 def service03():
     with temporary_database() as (_, connection):
         scan_id = insert_scan(connection)
 
-        insert_result(
-            connection,
-            scan_id,
-            443,
-            "closed"
-        )
+        insert_result(connection, scan_id, 443, "closed")
 
-        results = get_tcp_scan_results(
-            connection, scan_id
-        )
+        results = get_tcp_scan_results(connection, scan_id)
 
         assert results[0]["service"] is None
 
 
 # TCP-S04 — Timeout Port
 
+
 def service04():
     with temporary_database() as (_, connection):
         scan_id = insert_scan(connection)
 
-        insert_result(
-            connection,
-            scan_id,
-            3306,
-            "timeout"
-        )
+        insert_result(connection, scan_id, 3306, "timeout")
 
-        results = get_tcp_scan_results(
-            connection, scan_id
-        )
+        results = get_tcp_scan_results(connection, scan_id)
 
         assert results[0]["service"] is None
 
 
 # TCP-S05 — Unknown Port Status
 
+
 def service05():
     with temporary_database() as (_, connection):
         scan_id = insert_scan(connection)
 
-        insert_result(
-            connection,
-            scan_id,
-            5432,
-            "unknown"
-        )
+        insert_result(connection, scan_id, 5432, "unknown")
 
-        results = get_tcp_scan_results(
-            connection, scan_id
-        )
+        results = get_tcp_scan_results(connection, scan_id)
 
         assert results[0]["service"] is None
 
 
 # TCP-S06 — Empty Scan Results
 
+
 def service06():
     with temporary_database() as (_, connection):
         scan_id = insert_scan(connection)
 
-        assert get_tcp_scan_results(
-            connection, scan_id
-        ) == []
+        assert get_tcp_scan_results(connection, scan_id) == []
 
-        assert get_tcp_scan_results(
-            connection, 99999
-        ) == []
+        assert get_tcp_scan_results(connection, 99999) == []
 
 
 # TCP-S07 — Multiple Port Results
+
 
 def service07():
     with temporary_database() as (_, connection):
@@ -269,35 +208,21 @@ def service07():
             (443, "closed", None),
             (3306, "timeout", None),
             (5432, "unknown", None),
-            (49152, "open", "unknown")
+            (49152, "open", "unknown"),
         ]
 
         expected = []
 
         for port, status, service in cases:
-            result_id = insert_result(
-                connection,
-                scan_id,
-                port,
-                status
-            )
+            result_id = insert_result(connection, scan_id, port, status)
 
-            expected.append(
-                expected_result(
-                    result_id,
-                    scan_id,
-                    port,
-                    status,
-                    service
-                )
-            )
+            expected.append(expected_result(result_id, scan_id, port, status, service))
 
-        assert get_tcp_scan_results(
-            connection, scan_id
-        ) == expected
+        assert get_tcp_scan_results(connection, scan_id) == expected
 
 
 # TCP-S08 — Banner Preservation
+
 
 def service08():
     with temporary_database() as (_, connection):
@@ -305,57 +230,29 @@ def service08():
 
         banner = "SSH-2.0-OpenSSH_9.6"
 
-        result_id = insert_result(
-            connection,
-            scan_id,
-            22,
-            "open",
-            banner
-        )
+        result_id = insert_result(connection, scan_id, 22, "open", banner)
 
-        assert get_tcp_scan_results(
-            connection, scan_id
-        ) == [
-            expected_result(
-                result_id,
-                scan_id,
-                22,
-                "open",
-                "ssh",
-                banner
-            )
+        assert get_tcp_scan_results(connection, scan_id) == [
+            expected_result(result_id, scan_id, 22, "open", "ssh", banner)
         ]
 
 
 # TCP-S09 — Legacy Scan Compatibility
 
+
 def service09():
     with temporary_database() as (db_path, connection):
         scan_id = insert_scan(connection)
 
-        result_id = insert_result(
-            connection,
-            scan_id,
-            80,
-            "open"
-        )
+        result_id = insert_result(connection, scan_id, 80, "open")
 
         connection.commit()
 
         reopened_connection = get_connection(db_path)
 
         try:
-            assert get_tcp_scan_results(
-                reopened_connection,
-                scan_id
-            ) == [
-                expected_result(
-                    result_id,
-                    scan_id,
-                    80,
-                    "open",
-                    "http"
-                )
+            assert get_tcp_scan_results(reopened_connection, scan_id) == [
+                expected_result(result_id, scan_id, 80, "open", "http")
             ]
 
         finally:
@@ -364,36 +261,23 @@ def service09():
 
 # TCP-S10 — No Network Connections
 
+
 def service10():
     with temporary_database() as (_, connection):
         scan_id = insert_scan(connection)
 
-        insert_result(
-            connection,
-            scan_id,
-            22,
-            "open"
-        )
+        insert_result(connection, scan_id, 22, "open")
 
-        insert_result(
-            connection,
-            scan_id,
-            80,
-            "closed"
-        )
+        insert_result(connection, scan_id, 80, "closed")
 
         with (
             patch("netwatch.services.socket.socket") as socket_mock,
             patch("netwatch.services.grab_banner") as banner_mock,
             patch(
-                "netwatch.database.get_service_name",
-                wraps=get_service_name
-            ) as resolver
+                "netwatch.database.get_service_name", wraps=get_service_name
+            ) as resolver,
         ):
-            results = get_tcp_scan_results(
-                connection,
-                scan_id
-            )
+            results = get_tcp_scan_results(connection, scan_id)
 
             assert results[0]["service"] == "ssh"
             assert results[1]["service"] is None
@@ -410,15 +294,9 @@ def service10():
 
 # TCP-S11 — Response Schema
 
+
 def service11():
-    expected = expected_result(
-        1,
-        1,
-        22,
-        "open",
-        "ssh",
-        "SSH-2.0"
-    )
+    expected = expected_result(1, 1, 22, "open", "ssh", "SSH-2.0")
 
     response = TCPScanResultResponse(**expected)
 
@@ -427,13 +305,9 @@ def service11():
 
 # TCP-S12 — Nullable Service
 
+
 def service12():
-    expected = expected_result(
-        1,
-        1,
-        443,
-        "closed"
-    )
+    expected = expected_result(1, 1, 443, "closed")
 
     response = TCPScanResultResponse(**expected)
 
@@ -443,14 +317,9 @@ def service12():
 
 # TCP-S13 — Required Service Field
 
+
 def service13():
-    incomplete = expected_result(
-        1,
-        1,
-        22,
-        "open",
-        "ssh"
-    )
+    incomplete = expected_result(1, 1, 22, "open", "ssh")
 
     del incomplete["service"]
 
@@ -459,15 +328,12 @@ def service13():
 
     except ValidationError as error:
         assert any(
-            item["loc"] == ("service",)
-            and item["type"] == "missing"
+            item["loc"] == ("service",) and item["type"] == "missing"
             for item in error.errors()
         )
 
     else:
-        raise AssertionError(
-            "Missing service field accepted"
-        )
+        raise AssertionError("Missing service field accepted")
 
 
 # ============================================================
@@ -476,62 +342,27 @@ def service13():
 
 # TCP-S14 — HTTP Response Contract
 
+
 def service14():
     with temporary_database() as (db_path, connection):
         scan_id = insert_scan(connection)
 
-        first = insert_result(
-            connection,
-            scan_id,
-            22,
-            "open",
-            "SSH-2.0"
-        )
+        first = insert_result(connection, scan_id, 22, "open", "SSH-2.0")
 
-        second = insert_result(
-            connection,
-            scan_id,
-            443,
-            "closed"
-        )
+        second = insert_result(connection, scan_id, 443, "closed")
 
-        third = insert_result(
-            connection,
-            scan_id,
-            49152,
-            "open"
-        )
+        third = insert_result(connection, scan_id, 49152, "open")
 
         connection.commit()
 
         expected = [
-            expected_result(
-                first,
-                scan_id,
-                22,
-                "open",
-                "ssh",
-                "SSH-2.0"
-            ),
-            expected_result(
-                second,
-                scan_id,
-                443,
-                "closed"
-            ),
-            expected_result(
-                third,
-                scan_id,
-                49152,
-                "open",
-                "unknown"
-            )
+            expected_result(first, scan_id, 22, "open", "ssh", "SSH-2.0"),
+            expected_result(second, scan_id, 443, "closed"),
+            expected_result(third, scan_id, 49152, "open", "unknown"),
         ]
 
         with http_client(db_path) as client:
-            response = client.get(
-                f"/history/tcp/{scan_id}"
-            )
+            response = client.get(f"/history/tcp/{scan_id}")
 
         assert response.status_code == 200
         assert response.json() == expected
@@ -542,6 +373,7 @@ def service14():
 # ============================================================
 
 # TCP-S15 — Service Identification Consistency
+
 
 def service15():
     with temporary_database() as (_, connection):
@@ -558,33 +390,19 @@ def service15():
             (3389, "rdp"),
             (5432, "postgresql"),
             (8080, "http-alt"),
-            (49152, "unknown")
+            (49152, "unknown"),
         ]
 
         for port, _ in cases:
-            insert_result(
-                connection,
-                scan_id,
-                port,
-                "open"
-            )
+            insert_result(connection, scan_id, port, "open")
 
-        history = get_tcp_scan_results(
-            connection,
-            scan_id
-        )
+        history = get_tcp_scan_results(connection, scan_id)
 
         assert len(history) == len(cases)
 
-        with patch(
-            "netwatch.services.grab_banner",
-            return_value=None
-        ):
+        with patch("netwatch.services.grab_banner", return_value=None):
             for row, (port, expected) in zip(history, cases):
-                identified = identify_service(
-                    HOST,
-                    port
-                )
+                identified = identify_service(HOST, port)
 
                 assert row["port"] == port
 
@@ -615,13 +433,14 @@ TESTS = [
     (service12, "Nullable Service"),
     (service13, "Required Service Field"),
     (service14, "HTTP Response Contract"),
-    (service15, "Service Identification Consistency")
+    (service15, "Service Identification Consistency"),
 ]
 
 
 # ============================================================
 # TEST RUNNER
 # ============================================================
+
 
 def main():
     print("\n" + "=" * 70)
@@ -635,16 +454,10 @@ def main():
             test()
             passed += 1
 
-            print(
-                f"Test TCP-S{index:02d} "
-                f"{name} - PASSED"
-            )
+            print(f"Test TCP-S{index:02d} {name} - PASSED")
 
         except Exception as error:
-            print(
-                f"Test TCP-S{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test TCP-S{index:02d} {name} - FAILED: {error!r}")
 
             raise
 

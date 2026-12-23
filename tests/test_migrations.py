@@ -1,19 +1,13 @@
-
 import sqlite3
-
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from contextlib import contextmanager
-
 
 # CONSTANTS
 
 ROOT = Path(__file__).resolve().parent.parent
 
-MIGRATION_PATH = (
-    ROOT / "data" / "migrations" /
-    "001_advanced_discovery.sql"
-)
+MIGRATION_PATH = ROOT / "data" / "migrations" / "001_advanced_discovery.sql"
 
 LEGACY_SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -52,14 +46,8 @@ INSERT INTO network_scan_hosts VALUES
     (1, 2, 25.0);
 """
 
-HOSTNAME_MIGRATION_PATH = (
-    ROOT / "data" / "migrations" /
-    "003_normalize_hostnames.sql"
-)
-MONITORING_MIGRATION_PATH = (
-    ROOT / "data" / "migrations" /
-    "004_monitoring_jobs.sql"
-)
+HOSTNAME_MIGRATION_PATH = ROOT / "data" / "migrations" / "003_normalize_hostnames.sql"
+MONITORING_MIGRATION_PATH = ROOT / "data" / "migrations" / "004_monitoring_jobs.sql"
 
 
 @contextmanager
@@ -68,9 +56,7 @@ def monitoring_migration_db():
 
     try:
         connection.executescript(
-            (ROOT / "data" / "schema.sql").read_text(
-                encoding="utf-8"
-            )
+            (ROOT / "data" / "schema.sql").read_text(encoding="utf-8")
         )
 
         connection.execute("DROP TABLE monitoring_jobs")
@@ -83,8 +69,8 @@ def monitoring_migration_db():
             [
                 (1, "192.168.1.10", "desktop-pc"),
                 (2, "192.168.1.20", "server"),
-                (3, "192.168.1.30", None)
-            ]
+                (3, "192.168.1.30", None),
+            ],
         )
 
         connection.execute("""
@@ -113,16 +99,14 @@ def monitoring_migration_db():
 
 def migrate_monitoring_jobs(connection):
     try:
-        connection.executescript(
-            MONITORING_MIGRATION_PATH.read_text(
-                encoding="utf-8"
-            )
-        )
+        connection.executescript(MONITORING_MIGRATION_PATH.read_text(encoding="utf-8"))
     except Exception:
         connection.rollback()
         raise
 
+
 # HELPERS
+
 
 @contextmanager
 def test_db():
@@ -138,9 +122,7 @@ def test_db():
 
 
 def migrate(connection):
-    script = MIGRATION_PATH.read_text(
-        encoding="utf-8"
-    )
+    script = MIGRATION_PATH.read_text(encoding="utf-8")
 
     try:
         connection.executescript(script)
@@ -168,7 +150,8 @@ def expect_integrity_error(connection, query, params):
 
 
 def insert_host(connection, host_id, rtt, mac, method):
-    connection.execute("""
+    connection.execute(
+        """
         INSERT INTO network_scan_hosts (
             network_scan_id,
             host_id,
@@ -177,7 +160,11 @@ def insert_host(connection, host_id, rtt, mac, method):
             discovery_method
         )
         VALUES (?, ?, ?, ?, ?)
-    """, (1, host_id, rtt, mac, method))
+    """,
+        (1, host_id, rtt, mac, method),
+    )
+
+
 @contextmanager
 def hostname_test_db():
     connection = sqlite3.connect(":memory:")
@@ -185,9 +172,7 @@ def hostname_test_db():
     try:
         schema = ROOT / "data" / "schema.sql"
 
-        connection.executescript(
-            schema.read_text(encoding="utf-8")
-        )
+        connection.executescript(schema.read_text(encoding="utf-8"))
 
         connection.executemany(
             """
@@ -197,8 +182,8 @@ def hostname_test_db():
             [
                 (1, "192.168.1.10", "192.168.1.10"),
                 (2, "192.168.1.20", "desktop-pc"),
-                (3, "192.168.1.30", None)
-            ]
+                (3, "192.168.1.30", None),
+            ],
         )
 
         connection.execute("""
@@ -225,17 +210,14 @@ def hostname_test_db():
 
 def migrate_hostnames(connection):
     try:
-        connection.executescript(
-            HOSTNAME_MIGRATION_PATH.read_text(
-                encoding="utf-8"
-            )
-        )
+        connection.executescript(HOSTNAME_MIGRATION_PATH.read_text(encoding="utf-8"))
     except Exception:
         connection.rollback()
         raise
 
 
 # TESTS
+
 
 def mig01():
     assert MIGRATION_PATH.is_file()
@@ -256,13 +238,10 @@ def mig02():
             "host_id",
             "rtt",
             "mac_address",
-            "discovery_method"
+            "discovery_method",
         ]
 
-        properties = {
-            column[1]: column
-            for column in columns
-        }
+        properties = {column[1]: column for column in columns}
 
         assert properties["rtt"][3] == 0
         assert properties["mac_address"][3] == 0
@@ -279,9 +258,7 @@ def mig03():
 
         assert len(original) == len(migrated)
 
-        assert [
-            row[:3] for row in migrated
-        ] == original
+        assert [row[:3] for row in migrated] == original
 
 
 def mig04():
@@ -290,7 +267,7 @@ def mig04():
 
         assert get_records(connection) == [
             (1, 1, 12.5, None, "ICMP"),
-            (1, 2, 25.0, None, "ICMP")
+            (1, 2, 25.0, None, "ICMP"),
         ]
 
 
@@ -298,13 +275,9 @@ def mig05():
     with test_db() as connection:
         migrate(connection)
 
-        assert connection.execute(
-            "PRAGMA foreign_keys"
-        ).fetchone()[0] == 1
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
 
-        assert connection.execute(
-            "PRAGMA foreign_key_check"
-        ).fetchall() == []
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
         expect_integrity_error(
             connection,
@@ -312,7 +285,7 @@ def mig05():
             INSERT INTO network_scan_hosts
             VALUES (?, ?, ?, ?, ?)
             """,
-            (1, 999, 12.5, None, "ICMP")
+            (1, 999, 12.5, None, "ICMP"),
         )
 
 
@@ -320,21 +293,9 @@ def mig06():
     with test_db() as connection:
         migrate(connection)
 
-        insert_host(
-            connection,
-            3,
-            None,
-            "aa:bb:cc:dd:ee:ff",
-            "ARP"
-        )
+        insert_host(connection, 3, None, "aa:bb:cc:dd:ee:ff", "ARP")
 
-        insert_host(
-            connection,
-            4,
-            None,
-            None,
-            "TCP"
-        )
+        insert_host(connection, 4, None, None, "TCP")
 
         connection.commit()
 
@@ -342,7 +303,7 @@ def mig06():
             (1, 1, 12.5, None, "ICMP"),
             (1, 2, 25.0, None, "ICMP"),
             (1, 3, None, "aa:bb:cc:dd:ee:ff", "ARP"),
-            (1, 4, None, None, "TCP")
+            (1, 4, None, None, "TCP"),
         ]
 
 
@@ -359,7 +320,7 @@ def mig07():
             (1, 3, 10.0, None, "TCP"),
             (1, 3, None, "aa:bb:cc:dd:ee:ff", "TCP"),
             (1, 3, None, None, "UDP"),
-            (1, 3, None, None, None)
+            (1, 3, None, None, None),
         ]
 
         for record in invalid_records:
@@ -369,7 +330,7 @@ def mig07():
                 INSERT INTO network_scan_hosts
                 VALUES (?, ?, ?, ?, ?)
                 """,
-                record
+                record,
             )
 
 
@@ -388,9 +349,7 @@ def mig08():
         assert "network_scan_hosts" in names
         assert "network_scan_hosts_new" not in names
 
-        assert connection.execute(
-            "PRAGMA integrity_check"
-        ).fetchone()[0] == "ok"
+        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
         assert not connection.in_transaction
 
@@ -413,11 +372,14 @@ def mig10():
 
         assert result == (None,)
 
-        assert connection.execute("""
+        assert (
+            connection.execute("""
             SELECT COUNT(*)
             FROM hosts
             WHERE hostname = ip_address;
-        """).fetchone()[0] == 0
+        """).fetchone()[0]
+            == 0
+        )
 
 
 def mig11():
@@ -432,32 +394,23 @@ def mig11():
             SELECT id, hostname
             FROM hosts
             ORDER BY id;
-        """).fetchall() == [
-            (1, None),
-            (2, "desktop-pc"),
-            (3, None)
-        ]
+        """).fetchall() == [(1, None), (2, "desktop-pc"), (3, None)]
 
-        assert connection.execute(
-            "SELECT * FROM icmp_statistics;"
-        ).fetchall() == original_history
+        assert (
+            connection.execute("SELECT * FROM icmp_statistics;").fetchall()
+            == original_history
+        )
 
-        assert connection.execute(
-            "PRAGMA integrity_check;"
-        ).fetchone()[0] == "ok"
+        assert connection.execute("PRAGMA integrity_check;").fetchone()[0] == "ok"
 
-        assert connection.execute(
-            "PRAGMA foreign_key_check;"
-        ).fetchall() == []
+        assert connection.execute("PRAGMA foreign_key_check;").fetchall() == []
 
 
 def mig12():
     with hostname_test_db() as connection:
         migrate_hostnames(connection)
 
-        first_result = connection.execute(
-            "SELECT * FROM hosts ORDER BY id;"
-        ).fetchall()
+        first_result = connection.execute("SELECT * FROM hosts ORDER BY id;").fetchall()
 
         migrate_hostnames(connection)
 
@@ -467,6 +420,8 @@ def mig12():
 
         assert first_result == second_result
         assert not connection.in_transaction
+
+
 def mig13():
     assert MONITORING_MIGRATION_PATH.is_file(), (
         "Monitoring jobs migration file not found"
@@ -488,32 +443,25 @@ def mig14():
 
         assert "monitoring_jobs" in tables
 
-        columns = connection.execute(
-            "PRAGMA table_info(monitoring_jobs)"
-        ).fetchall()
+        columns = connection.execute("PRAGMA table_info(monitoring_jobs)").fetchall()
 
         assert [row[1] for row in columns] == [
             "host_id",
             "interval",
             "paused",
-            "last_run_time"
+            "last_run_time",
         ]
 
-        column_types = {
-            row[1]: row[2]
-            for row in columns
-        }
+        column_types = {row[1]: row[2] for row in columns}
 
         assert column_types == {
             "host_id": "INTEGER",
             "interval": "INTEGER",
             "paused": "INTEGER",
-            "last_run_time": "TEXT"
+            "last_run_time": "TEXT",
         }
 
-        assert columns[0][5] == 1, (
-            "host_id must be the primary key"
-        )
+        assert columns[0][5] == 1, "host_id must be the primary key"
 
 
 def mig15():
@@ -532,29 +480,39 @@ def mig15():
 
         migrate_monitoring_jobs(connection)
 
-        assert connection.execute("""
+        assert (
+            connection.execute("""
             SELECT *
             FROM hosts
             ORDER BY id
-        """).fetchall() == original_hosts
+        """).fetchall()
+            == original_hosts
+        )
 
-        assert connection.execute("""
+        assert (
+            connection.execute("""
             SELECT *
             FROM icmp_statistics
             ORDER BY id
-        """).fetchall() == original_history
+        """).fetchall()
+            == original_history
+        )
 
-        assert connection.execute("""
+        assert (
+            connection.execute("""
             SELECT COUNT(*)
             FROM monitoring_jobs
-        """).fetchone()[0] == 0
+        """).fetchone()[0]
+            == 0
+        )
 
 
 def mig16():
     with monitoring_migration_db() as connection:
         migrate_monitoring_jobs(connection)
 
-        connection.execute("""
+        connection.execute(
+            """
             INSERT INTO monitoring_jobs (
                 host_id,
                 interval,
@@ -562,12 +520,9 @@ def mig16():
                 last_run_time
             )
             VALUES (?, ?, ?, ?)
-        """, (
-            1,
-            60,
-            1,
-            "2026-12-10T12:00:00.000Z"
-        ))
+        """,
+            (1, 60, 1, "2026-12-10T12:00:00.000Z"),
+        )
 
         connection.commit()
 
@@ -580,11 +535,14 @@ def mig16():
         migrate_monitoring_jobs(connection)
         migrate_monitoring_jobs(connection)
 
-        assert connection.execute("""
+        assert (
+            connection.execute("""
             SELECT *
             FROM monitoring_jobs
             ORDER BY host_id
-        """).fetchall() == original_jobs
+        """).fetchall()
+            == original_jobs
+        )
 
         assert not connection.in_transaction
 
@@ -593,13 +551,16 @@ def mig17():
     with monitoring_migration_db() as connection:
         migrate_monitoring_jobs(connection)
 
-        connection.execute("""
+        connection.execute(
+            """
             INSERT INTO monitoring_jobs (
                 host_id,
                 interval
             )
             VALUES (?, ?)
-        """, (1, 60))
+        """,
+            (1, 60),
+        )
 
         connection.commit()
 
@@ -628,7 +589,7 @@ def mig18():
             )
             VALUES (?, ?)
             """,
-            (999, 60)
+            (999, 60),
         )
 
         foreign_keys = connection.execute(
@@ -636,30 +597,18 @@ def mig18():
         ).fetchall()
 
         assert any(
-            row[2] == "hosts"
-            and row[3] == "host_id"
-            and row[4] == "id"
+            row[2] == "hosts" and row[3] == "host_id" and row[4] == "id"
             for row in foreign_keys
         )
 
-        assert connection.execute(
-            "PRAGMA foreign_keys"
-        ).fetchone()[0] == 1
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
 
 
 def mig19():
     with monitoring_migration_db() as connection:
         migrate_monitoring_jobs(connection)
 
-        for interval in (
-            -60,
-            -1,
-            0,
-            1,
-            9,
-            86401,
-            100000
-        ):
+        for interval in (-60, -1, 0, 1, 9, 86401, 100000):
             expect_integrity_error(
                 connection,
                 """
@@ -669,24 +618,30 @@ def mig19():
                 )
                 VALUES (?, ?)
                 """,
-                (1, interval)
+                (1, interval),
             )
 
-        connection.execute("""
+        connection.execute(
+            """
             INSERT INTO monitoring_jobs (
                 host_id,
                 interval
             )
             VALUES (?, ?)
-        """, (1, 10))
+        """,
+            (1, 10),
+        )
 
-        connection.execute("""
+        connection.execute(
+            """
             INSERT INTO monitoring_jobs (
                 host_id,
                 interval
             )
             VALUES (?, ?)
-        """, (2, 86400))
+        """,
+            (2, 86400),
+        )
 
         connection.commit()
 
@@ -694,10 +649,7 @@ def mig19():
             SELECT interval
             FROM monitoring_jobs
             ORDER BY host_id
-        """).fetchall() == [
-            (10,),
-            (86400,)
-        ]
+        """).fetchall() == [(10,), (86400,)]
 
 
 def mig20():
@@ -715,26 +667,32 @@ def mig20():
                 )
                 VALUES (?, ?, ?)
                 """,
-                (1, 60, paused)
+                (1, 60, paused),
             )
 
-        connection.execute("""
+        connection.execute(
+            """
             INSERT INTO monitoring_jobs (
                 host_id,
                 interval,
                 paused
             )
             VALUES (?, ?, ?)
-        """, (1, 60, 0))
+        """,
+            (1, 60, 0),
+        )
 
-        connection.execute("""
+        connection.execute(
+            """
             INSERT INTO monitoring_jobs (
                 host_id,
                 interval,
                 paused
             )
             VALUES (?, ?, ?)
-        """, (2, 60, 1))
+        """,
+            (2, 60, 1),
+        )
 
         connection.commit()
 
@@ -742,23 +700,23 @@ def mig20():
             SELECT paused
             FROM monitoring_jobs
             ORDER BY host_id
-        """).fetchall() == [
-            (0,),
-            (1,)
-        ]
+        """).fetchall() == [(0,), (1,)]
 
 
 def mig21():
     with monitoring_migration_db() as connection:
         migrate_monitoring_jobs(connection)
 
-        connection.execute("""
+        connection.execute(
+            """
             INSERT INTO monitoring_jobs (
                 host_id,
                 interval
             )
             VALUES (?, ?)
-        """, (1, 60))
+        """,
+            (1, 60),
+        )
 
         connection.commit()
 
@@ -771,7 +729,7 @@ def mig21():
             )
             VALUES (?, ?)
             """,
-            (1, 120)
+            (1, 120),
         )
 
         assert connection.execute("""
@@ -784,33 +742,38 @@ def mig22():
     with monitoring_migration_db() as connection:
         migrate_monitoring_jobs(connection)
 
-        connection.execute("""
+        connection.execute(
+            """
             INSERT INTO monitoring_jobs (
                 host_id,
                 interval
             )
             VALUES (?, ?)
-        """, (2, 60))
+        """,
+            (2, 60),
+        )
 
         connection.commit()
 
-        expect_integrity_error(
-            connection,
-            "DELETE FROM hosts WHERE id = ?",
-            (2,)
-        )
+        expect_integrity_error(connection, "DELETE FROM hosts WHERE id = ?", (2,))
 
-        assert connection.execute("""
+        assert (
+            connection.execute("""
             SELECT COUNT(*)
             FROM hosts
             WHERE id = 2
-        """).fetchone()[0] == 1
+        """).fetchone()[0]
+            == 1
+        )
 
-        assert connection.execute("""
+        assert (
+            connection.execute("""
             SELECT COUNT(*)
             FROM monitoring_jobs
             WHERE host_id = 2
-        """).fetchone()[0] == 1
+        """).fetchone()[0]
+            == 1
+        )
 
 
 def mig23():
@@ -823,9 +786,7 @@ def mig23():
             WHERE name = 'monitoring_jobs'
         """).fetchone()
 
-        assert result == (1,), (
-            "Monitoring jobs table must use STRICT mode"
-        )
+        assert result == (1,), "Monitoring jobs table must use STRICT mode"
 
         expect_integrity_error(
             connection,
@@ -836,7 +797,7 @@ def mig23():
             )
             VALUES (?, ?)
             """,
-            (1, "invalid")
+            (1, "invalid"),
         )
 
 
@@ -844,15 +805,12 @@ def mig24():
     with monitoring_migration_db() as connection:
         migrate_monitoring_jobs(connection)
 
-        assert connection.execute(
-            "PRAGMA integrity_check"
-        ).fetchone()[0] == "ok"
+        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
-        assert connection.execute(
-            "PRAGMA foreign_key_check"
-        ).fetchall() == []
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
         assert not connection.in_transaction
+
 
 # TEST REGISTRY
 
@@ -893,16 +851,10 @@ if __name__ == "__main__":
         try:
             test()
             passed += 1
-            print(
-                f"Test MIG-{index:02d} "
-                f"{name} - PASSED"
-            )
+            print(f"Test MIG-{index:02d} {name} - PASSED")
 
         except Exception as error:
-            print(
-                f"Test MIG-{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test MIG-{index:02d} {name} - FAILED: {error!r}")
 
     print(f"\nTests passed: {passed}/{len(TESTS)}")
 

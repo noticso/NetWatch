@@ -1,20 +1,19 @@
-
 from types import SimpleNamespace
 from unittest.mock import patch
-from scapy.all import Ether, ARP
+
+from scapy.all import ARP, Ether
 
 from netwatch.arp import (
     build_arp_request,
-    validate_arp_response,
-    get_scapy_interface,
-    get_interface_mac,
-    discover_arp_host,
     build_arp_scan_request,
-    validate_arp_subnet,
+    discover_arp_host,
     discover_arp_subnet,
-    validate_local_network
+    get_interface_mac,
+    get_scapy_interface,
+    validate_arp_response,
+    validate_arp_subnet,
+    validate_local_network,
 )
-
 
 # CONSTANTS
 
@@ -33,53 +32,31 @@ NETWORK = {
     "name": "Ethernet",
     "ip_address": SOURCE_IP,
     "netmask": "255.255.255.0",
-    "subnet": SUBNET
+    "subnet": SUBNET,
 }
 
 
 # HELPER FUNCTIONS
 
+
 def arp_reply(ip=TARGET_IP, mac=TARGET_MAC):
     return Ether(src=mac, dst=SOURCE_MAC) / ARP(
-        op=2,
-        psrc=ip,
-        hwsrc=mac,
-        pdst=SOURCE_IP,
-        hwdst=SOURCE_MAC
+        op=2, psrc=ip, hwsrc=mac, pdst=SOURCE_IP, hwdst=SOURCE_MAC
     )
 
 
 def mock_interface(ips, name=INTERFACE):
-    return SimpleNamespace(
-        ips=ips,
-        network_name=name
-    )
+    return SimpleNamespace(ips=ips, network_name=name)
 
 
 def simulate_subnet_discovery(responses):
     with (
-        patch(
-            f"{MODULE}.get_local_networks",
-            return_value=[NETWORK]
-        ),
-        patch(
-            f"{MODULE}.get_scapy_interface",
-            return_value=INTERFACE
-        ),
-        patch(
-            f"{MODULE}.get_interface_mac",
-            return_value=SOURCE_MAC
-        ),
-        patch(
-            f"{MODULE}.srp",
-            return_value=(responses, [])
-        ) as send
+        patch(f"{MODULE}.get_local_networks", return_value=[NETWORK]),
+        patch(f"{MODULE}.get_scapy_interface", return_value=INTERFACE),
+        patch(f"{MODULE}.get_interface_mac", return_value=SOURCE_MAC),
+        patch(f"{MODULE}.srp", return_value=(responses, [])) as send,
     ):
-        result = discover_arp_subnet(
-            SUBNET,
-            SUBNET,
-            SOURCE_IP
-        )
+        result = discover_arp_subnet(SUBNET, SUBNET, SOURCE_IP)
 
         send.assert_called_once()
 
@@ -92,6 +69,7 @@ def simulate_subnet_discovery(responses):
 
 # TESTS
 
+
 def arp01():
     packet = build_arp_request(TARGET_IP)
 
@@ -103,11 +81,7 @@ def arp01():
 
 
 def arp02():
-    packet = build_arp_request(
-        TARGET_IP,
-        SOURCE_IP,
-        SOURCE_MAC
-    )
+    packet = build_arp_request(TARGET_IP, SOURCE_IP, SOURCE_MAC)
 
     assert packet[Ether].src == SOURCE_MAC
     assert packet[ARP].hwsrc == SOURCE_MAC
@@ -123,125 +97,64 @@ def arp03():
 
 def arp04():
     # Missing ARP layer
-    assert not validate_arp_response(
-        Ether(),
-        TARGET_IP
-    )
+    assert not validate_arp_response(Ether(), TARGET_IP)
 
     # Incorrect opcode
-    request = Ether() / ARP(
-        op=1,
-        psrc=TARGET_IP
-    )
+    request = Ether() / ARP(op=1, psrc=TARGET_IP)
 
-    assert not validate_arp_response(
-        request,
-        TARGET_IP
-    )
+    assert not validate_arp_response(request, TARGET_IP)
 
     # Incorrect source IP
     response = arp_reply("192.168.1.100")
 
-    assert not validate_arp_response(
-        response,
-        TARGET_IP
-    )
+    assert not validate_arp_response(response, TARGET_IP)
 
 
 def arp05():
     interfaces = {
         1: mock_interface({4: [SOURCE_IP]}),
-        2: mock_interface(
-            {4: ["192.168.2.10"]},
-            "other_interface"
-        ),
-        3: mock_interface({}, "no_ipv4")
+        2: mock_interface({4: ["192.168.2.10"]}, "other_interface"),
+        3: mock_interface({}, "no_ipv4"),
     }
 
-    with patch(
-        f"{MODULE}.conf.ifaces",
-        interfaces
-    ):
-        assert get_scapy_interface(
-            SOURCE_IP
-        ) == INTERFACE
+    with patch(f"{MODULE}.conf.ifaces", interfaces):
+        assert get_scapy_interface(SOURCE_IP) == INTERFACE
 
-        assert get_scapy_interface(
-            "10.0.0.1"
-        ) is None
+        assert get_scapy_interface("10.0.0.1") is None
 
 
 def arp06():
     interfaces = {
-        1: mock_interface(
-            {4: [SOURCE_IP]},
-            "interface_1"
-        ),
-        2: mock_interface(
-            {4: [SOURCE_IP]},
-            "interface_2"
-        )
+        1: mock_interface({4: [SOURCE_IP]}, "interface_1"),
+        2: mock_interface({4: [SOURCE_IP]}, "interface_2"),
     }
 
-    with patch(
-        f"{MODULE}.conf.ifaces",
-        interfaces
-    ):
-        assert get_scapy_interface(
-            SOURCE_IP
-        ) is None
+    with patch(f"{MODULE}.conf.ifaces", interfaces):
+        assert get_scapy_interface(SOURCE_IP) is None
 
 
 def arp07():
-    with patch(
-        f"{MODULE}.get_if_hwaddr",
-        return_value=SOURCE_MAC
-    ) as get_mac:
-
-        assert get_interface_mac(
-            INTERFACE
-        ) == SOURCE_MAC
+    with patch(f"{MODULE}.get_if_hwaddr", return_value=SOURCE_MAC) as get_mac:
+        assert get_interface_mac(INTERFACE) == SOURCE_MAC
 
         get_mac.assert_called_once_with(INTERFACE)
 
-    with patch(
-        f"{MODULE}.get_if_hwaddr",
-        side_effect=ValueError
-    ):
-        assert get_interface_mac(
-            INTERFACE
-        ) is None
+    with patch(f"{MODULE}.get_if_hwaddr", side_effect=ValueError):
+        assert get_interface_mac(INTERFACE) is None
 
 
 def arp08():
-    request = build_arp_request(
-        TARGET_IP,
-        SOURCE_IP,
-        SOURCE_MAC
-    )
+    request = build_arp_request(TARGET_IP, SOURCE_IP, SOURCE_MAC)
 
     response = arp_reply()
 
     with (
-        patch(
-            f"{MODULE}.get_interface_mac",
-            return_value=SOURCE_MAC
-        ),
-        patch(
-            f"{MODULE}.srp",
-            return_value=([(request, response)], [])
-        ) as send
+        patch(f"{MODULE}.get_interface_mac", return_value=SOURCE_MAC),
+        patch(f"{MODULE}.srp", return_value=([(request, response)], [])) as send,
     ):
-        result = discover_arp_host(
-            TARGET_IP,
-            interface=INTERFACE,
-            source_ip=SOURCE_IP
-        )
+        result = discover_arp_host(TARGET_IP, interface=INTERFACE, source_ip=SOURCE_IP)
 
-        assert result == {
-            "ip": TARGET_IP,
-            "mac": TARGET_MAC
-        }
+        assert result == {"ip": TARGET_IP, "mac": TARGET_MAC}
 
         send.assert_called_once()
 
@@ -257,102 +170,56 @@ def arp08():
 
 def arp09():
     # No response
-    with patch(
-        f"{MODULE}.srp",
-        return_value=([], [])
-    ):
+    with patch(f"{MODULE}.srp", return_value=([], [])):
         assert discover_arp_host(TARGET_IP) is None
 
     # Invalid response
     request = build_arp_request(TARGET_IP)
     response = arp_reply("192.168.1.100")
 
-    with patch(
-        f"{MODULE}.srp",
-        return_value=([(request, response)], [])
-    ):
+    with patch(f"{MODULE}.srp", return_value=([(request, response)], [])):
         assert discover_arp_host(TARGET_IP) is None
 
     # Interface MAC unavailable
     with (
-        patch(
-            f"{MODULE}.get_interface_mac",
-            return_value=None
-        ),
-        patch(f"{MODULE}.srp") as send
+        patch(f"{MODULE}.get_interface_mac", return_value=None),
+        patch(f"{MODULE}.srp") as send,
     ):
-        assert discover_arp_host(
-            TARGET_IP,
-            interface=INTERFACE
-        ) is None
+        assert discover_arp_host(TARGET_IP, interface=INTERFACE) is None
 
         send.assert_not_called()
 
 
 def arp10():
-    assert validate_arp_subnet(
-        SUBNET,
-        SUBNET
-    )
+    assert validate_arp_subnet(SUBNET, SUBNET)
 
-    assert validate_arp_subnet(
-        "192.168.1.0/25",
-        SUBNET
-    )
+    assert validate_arp_subnet("192.168.1.0/25", SUBNET)
 
-    assert not validate_arp_subnet(
-        "192.168.2.0/24",
-        SUBNET
-    )
+    assert not validate_arp_subnet("192.168.2.0/24", SUBNET)
 
-    assert not validate_arp_subnet(
-        "invalid",
-        SUBNET
-    )
+    assert not validate_arp_subnet("invalid", SUBNET)
 
-    assert not validate_arp_subnet(
-        SUBNET,
-        "invalid"
-    )
+    assert not validate_arp_subnet(SUBNET, "invalid")
 
-    assert not validate_arp_subnet(
-        "2001:db8::/64",
-        "2001:db8::/64"
-    )
+    assert not validate_arp_subnet("2001:db8::/64", "2001:db8::/64")
 
-    assert not validate_arp_subnet(
-        "192.168.1.15/24",
-        SUBNET
-    )
+    assert not validate_arp_subnet("192.168.1.15/24", SUBNET)
 
 
 def arp11():
     # Exactly 4096 addresses
-    assert validate_arp_subnet(
-        "192.168.0.0/20",
-        "192.168.0.0/16"
-    )
+    assert validate_arp_subnet("192.168.0.0/20", "192.168.0.0/16")
 
     # More than 4096 addresses
-    assert not validate_arp_subnet(
-        "192.168.0.0/19",
-        "192.168.0.0/16"
-    )
+    assert not validate_arp_subnet("192.168.0.0/19", "192.168.0.0/16")
 
 
 def arp12():
-    packet = build_arp_scan_request(
-        "192.168.1.0/29",
-        "192.168.1.2",
-        SOURCE_MAC
-    )
+    packet = build_arp_scan_request("192.168.1.0/29", "192.168.1.2", SOURCE_MAC)
 
     assert packet is not None
 
-    targets = [
-        request[ARP].pdst
-        for request in packet
-    ]
+    targets = [request[ARP].pdst for request in packet]
 
     assert len(targets) == 5
 
@@ -361,88 +228,42 @@ def arp12():
         "192.168.1.3",
         "192.168.1.4",
         "192.168.1.5",
-        "192.168.1.6"
+        "192.168.1.6",
     }
 
 
 def arp13():
     # No targets available
-    with patch(
-        f"{MODULE}.get_subnet_hosts",
-        return_value=[]
-    ):
-        assert build_arp_scan_request(
-            SUBNET,
-            SOURCE_IP
-        ) is None
+    with patch(f"{MODULE}.get_subnet_hosts", return_value=[]):
+        assert build_arp_scan_request(SUBNET, SOURCE_IP) is None
 
     # Source IP is the only target
-    with patch(
-        f"{MODULE}.get_subnet_hosts",
-        return_value=[SOURCE_IP]
-    ):
-        assert build_arp_scan_request(
-            SUBNET,
-            SOURCE_IP
-        ) is None
+    with patch(f"{MODULE}.get_subnet_hosts", return_value=[SOURCE_IP]):
+        assert build_arp_scan_request(SUBNET, SOURCE_IP) is None
 
     # No packets must be sent
     with (
-        patch(
-            f"{MODULE}.get_local_networks",
-            return_value=[NETWORK]
-        ),
-        patch(
-            f"{MODULE}.get_scapy_interface",
-            return_value=INTERFACE
-        ),
-        patch(
-            f"{MODULE}.get_interface_mac",
-            return_value=SOURCE_MAC
-        ),
-        patch(
-            f"{MODULE}.build_arp_scan_request",
-            return_value=None
-        ),
-        patch(f"{MODULE}.srp") as send
+        patch(f"{MODULE}.get_local_networks", return_value=[NETWORK]),
+        patch(f"{MODULE}.get_scapy_interface", return_value=INTERFACE),
+        patch(f"{MODULE}.get_interface_mac", return_value=SOURCE_MAC),
+        patch(f"{MODULE}.build_arp_scan_request", return_value=None),
+        patch(f"{MODULE}.srp") as send,
     ):
-        assert discover_arp_subnet(
-            SUBNET,
-            SUBNET,
-            SOURCE_IP
-        ) == []
+        assert discover_arp_subnet(SUBNET, SUBNET, SOURCE_IP) == []
 
         send.assert_not_called()
 
 
 def arp14():
-    with patch(
-        f"{MODULE}.get_local_networks",
-        return_value=[NETWORK]
-    ):
-        assert validate_local_network(
-            SOURCE_IP,
-            SUBNET
-        )
+    with patch(f"{MODULE}.get_local_networks", return_value=[NETWORK]):
+        assert validate_local_network(SOURCE_IP, SUBNET)
 
-        assert not validate_local_network(
-            "192.168.1.50",
-            SUBNET
-        )
+        assert not validate_local_network("192.168.1.50", SUBNET)
 
-        assert not validate_local_network(
-            SOURCE_IP,
-            "192.168.0.0/16"
-        )
+        assert not validate_local_network(SOURCE_IP, "192.168.0.0/16")
 
-    with patch(
-        f"{MODULE}.get_local_networks",
-        return_value=[]
-    ):
-        assert not validate_local_network(
-            SOURCE_IP,
-            SUBNET
-        )
+    with patch(f"{MODULE}.get_local_networks", return_value=[]):
+        assert not validate_local_network(SOURCE_IP, SUBNET)
 
 
 def arp15():
@@ -450,29 +271,14 @@ def arp15():
     mac2 = "aa:bb:cc:dd:ee:ff"
 
     responses = [
-        (
-            build_arp_request(TARGET_IP),
-            arp_reply()
-        ),
-        (
-            build_arp_request(ip2),
-            arp_reply(ip2, mac2)
-        ),
-        (
-            build_arp_request("192.168.1.25"),
-            arp_reply("192.168.1.30")
-        )
+        (build_arp_request(TARGET_IP), arp_reply()),
+        (build_arp_request(ip2), arp_reply(ip2, mac2)),
+        (build_arp_request("192.168.1.25"), arp_reply("192.168.1.30")),
     ]
 
     assert simulate_subnet_discovery(responses) == [
-        {
-            "ip": TARGET_IP,
-            "mac": TARGET_MAC
-        },
-        {
-            "ip": ip2,
-            "mac": mac2
-        }
+        {"ip": TARGET_IP, "mac": TARGET_MAC},
+        {"ip": ip2, "mac": mac2},
     ]
 
     assert simulate_subnet_discovery([]) == []
@@ -484,92 +290,48 @@ def arp16():
     responses = [
         (request, arp_reply()),
         (request, arp_reply()),
-        (
-            request,
-            arp_reply(
-                TARGET_IP,
-                "11:22:33:44:55:66"
-            )
-        )
+        (request, arp_reply(TARGET_IP, "11:22:33:44:55:66")),
     ]
 
     assert simulate_subnet_discovery(responses) == [
-        {
-            "ip": TARGET_IP,
-            "mac": TARGET_MAC
-        }
+        {"ip": TARGET_IP, "mac": TARGET_MAC}
     ]
 
 
 def arp17():
     # Invalid subnet
     with patch(f"{MODULE}.srp") as send:
-
-        assert discover_arp_subnet(
-            "192.168.2.0/24",
-            SUBNET,
-            SOURCE_IP
-        ) == []
+        assert discover_arp_subnet("192.168.2.0/24", SUBNET, SOURCE_IP) == []
 
         send.assert_not_called()
 
     # Incorrect local network
     with (
-        patch(
-            f"{MODULE}.get_local_networks",
-            return_value=[NETWORK]
-        ),
-        patch(f"{MODULE}.srp") as send
+        patch(f"{MODULE}.get_local_networks", return_value=[NETWORK]),
+        patch(f"{MODULE}.srp") as send,
     ):
-        assert discover_arp_subnet(
-            SUBNET,
-            "192.168.0.0/16",
-            SOURCE_IP
-        ) == []
+        assert discover_arp_subnet(SUBNET, "192.168.0.0/16", SOURCE_IP) == []
 
         send.assert_not_called()
 
     # Interface unavailable
     with (
-        patch(
-            f"{MODULE}.get_local_networks",
-            return_value=[NETWORK]
-        ),
-        patch(
-            f"{MODULE}.get_scapy_interface",
-            return_value=None
-        ),
-        patch(f"{MODULE}.srp") as send
+        patch(f"{MODULE}.get_local_networks", return_value=[NETWORK]),
+        patch(f"{MODULE}.get_scapy_interface", return_value=None),
+        patch(f"{MODULE}.srp") as send,
     ):
-        assert discover_arp_subnet(
-            SUBNET,
-            SUBNET,
-            SOURCE_IP
-        ) == []
+        assert discover_arp_subnet(SUBNET, SUBNET, SOURCE_IP) == []
 
         send.assert_not_called()
 
     # MAC unavailable
     with (
-        patch(
-            f"{MODULE}.get_local_networks",
-            return_value=[NETWORK]
-        ),
-        patch(
-            f"{MODULE}.get_scapy_interface",
-            return_value=INTERFACE
-        ),
-        patch(
-            f"{MODULE}.get_interface_mac",
-            return_value=None
-        ),
-        patch(f"{MODULE}.srp") as send
+        patch(f"{MODULE}.get_local_networks", return_value=[NETWORK]),
+        patch(f"{MODULE}.get_scapy_interface", return_value=INTERFACE),
+        patch(f"{MODULE}.get_interface_mac", return_value=None),
+        patch(f"{MODULE}.srp") as send,
     ):
-        assert discover_arp_subnet(
-            SUBNET,
-            SUBNET,
-            SOURCE_IP
-        ) == []
+        assert discover_arp_subnet(SUBNET, SUBNET, SOURCE_IP) == []
 
         send.assert_not_called()
 
@@ -593,7 +355,7 @@ TESTS = [
     (arp14, "Local Network Validation"),
     (arp15, "Subnet Discovery"),
     (arp16, "Host Deduplication"),
-    (arp17, "Invalid Network Rejection")
+    (arp17, "Invalid Network Rejection"),
 ]
 
 
@@ -606,15 +368,9 @@ if __name__ == "__main__":
         try:
             test()
             passed += 1
-            print(
-                f"Test ARP-{index:02d} "
-                f"{name} - PASSED"
-            )
+            print(f"Test ARP-{index:02d} {name} - PASSED")
         except Exception as error:
-            print(
-                f"Test ARP-{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test ARP-{index:02d} {name} - FAILED: {error!r}")
 
     print(f"\nTests passed: {passed}/{len(TESTS)}")
 

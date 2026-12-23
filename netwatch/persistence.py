@@ -1,29 +1,34 @@
+import logging
+from collections.abc import Callable
+
 from netwatch.advanced_discovery import discover_advanced
 from netwatch.alerts import process_alerts
 from netwatch.arp import validate_arp_subnet, validate_local_network
-from .dns import resolve_hostname
-from .icmp import measure_statistics
-from .discovery import discover_hosts, enrich_discovered_hosts, get_subnet_hosts, scan_host
+
 from .database import (
+    database_transaction,
+    get_alert_config,
     get_utc_timestamp,
-    upsert_host,
     save_icmp_statistics,
     save_network_scan,
     save_tcp_scan,
-    get_alert_config
+    upsert_host,
 )
+from .discovery import (
+    discover_hosts,
+    enrich_discovered_hosts,
+    get_subnet_hosts,
+    scan_host,
+)
+from .dns import resolve_hostname
+from .icmp import measure_statistics
 from .interfaces import get_primary_network
-from collections.abc import Callable
-import logging
-from .database import database_transaction
 
 logger = logging.getLogger(__name__)
 
 
 def _dispatch_event(
-    event_callback: Callable[[dict], None] | None,
-    message: dict,
-    error_message: str
+    event_callback: Callable[[dict], None] | None, message: dict, error_message: str
 ) -> None:
     if event_callback is None:
         return
@@ -32,7 +37,10 @@ def _dispatch_event(
     except Exception:
         logger.exception(error_message)
 
-def monitor_and_save(db_path: str, hostname:str, event_callback: Callable[[dict], None] | None = None) -> dict | None:
+
+def monitor_and_save(
+    db_path: str, hostname: str, event_callback: Callable[[dict], None] | None = None
+) -> dict | None:
     ip_addresses = resolve_hostname(hostname)
     if not ip_addresses:
         return None
@@ -44,38 +52,53 @@ def monitor_and_save(db_path: str, hostname:str, event_callback: Callable[[dict]
         save_icmp_statistics(connection, host_id, timestamp, stats)
         config = get_alert_config(connection)
         alerts_events = process_alerts(connection, host_id, stats, timestamp, **config)
-    _dispatch_event(event_callback, {
-        "event": "ICMP_UPDATE",
-        "data": {
-            "host_id": host_id,
-            "hostname": hostname,
-            "ip_address": ip_address,
-            "timestamp": timestamp,
-            "statistics" : stats
-            }
-        }, "Failed to dispatch ICMP update")
-    if alerts_events:
-        _dispatch_event(event_callback, {
-            "event": "ALERT_UPDATE",
+    _dispatch_event(
+        event_callback,
+        {
+            "event": "ICMP_UPDATE",
             "data": {
                 "host_id": host_id,
                 "hostname": hostname,
                 "ip_address": ip_address,
                 "timestamp": timestamp,
-                "alerts" : alerts_events
-                }
-            }, "Failed to dispatch alert update")
-        _dispatch_event(event_callback, {
-            "event": "NOTIFICATION_UPDATE",
-            "data": {
-                "host_id": host_id,
-                "timestamp": timestamp,
-                "new_notifications" : len(alerts_events)
-                }
-            }, "Failed to dispatch notification update")    
+                "statistics": stats,
+            },
+        },
+        "Failed to dispatch ICMP update",
+    )
+    if alerts_events:
+        _dispatch_event(
+            event_callback,
+            {
+                "event": "ALERT_UPDATE",
+                "data": {
+                    "host_id": host_id,
+                    "hostname": hostname,
+                    "ip_address": ip_address,
+                    "timestamp": timestamp,
+                    "alerts": alerts_events,
+                },
+            },
+            "Failed to dispatch alert update",
+        )
+        _dispatch_event(
+            event_callback,
+            {
+                "event": "NOTIFICATION_UPDATE",
+                "data": {
+                    "host_id": host_id,
+                    "timestamp": timestamp,
+                    "new_notifications": len(alerts_events),
+                },
+            },
+            "Failed to dispatch notification update",
+        )
     return stats
 
-def discover_and_save(db_path: str, subnet: str, timeout: float = 1.0, max_workers: int = 20) -> list[dict]:
+
+def discover_and_save(
+    db_path: str, subnet: str, timeout: float = 1.0, max_workers: int = 20
+) -> list[dict]:
     if not get_subnet_hosts(subnet):
         raise ValueError("Invalid or unsupported subnet")
     hosts = discover_hosts(subnet, timeout, max_workers)
@@ -86,20 +109,27 @@ def discover_and_save(db_path: str, subnet: str, timeout: float = 1.0, max_worke
 
     return hosts
 
-def scan_and_save(db_path: str, host:str, ports: list[int], timeout: float=2.0)-> dict:
+
+def scan_and_save(
+    db_path: str, host: str, ports: list[int], timeout: float = 2.0
+) -> dict:
     scan_results = scan_host(host, ports, timeout)
     timestamp = get_utc_timestamp()
     with database_transaction(db_path) as connection:
         save_tcp_scan(connection, timestamp, timeout, scan_results)
     return scan_results
 
-def discover_local_and_save(db_path: str, timeout: float = 1.0, max_workers: int = 20) -> list[dict]: 
+
+def discover_local_and_save(
+    db_path: str, timeout: float = 1.0, max_workers: int = 20
+) -> list[dict]:
     network = get_primary_network()
     if network is None:
         raise RuntimeError("Unable to detect primary network")
     subnet = network["subnet"]
     hosts = discover_and_save(db_path, subnet, timeout, max_workers)
     return hosts
+
 
 def discover_advanced_and_save(
     db_path: str,
@@ -108,17 +138,14 @@ def discover_advanced_and_save(
     source_ip: str,
     timeout: float = 1.0,
     max_workers: int = 20,
-    tcp_ports: list[int] | None = None
+    tcp_ports: list[int] | None = None,
 ) -> list[dict]:
-    if not validate_local_network(source_ip, local_subnet) or not validate_arp_subnet(subnet, local_subnet):
+    if not validate_local_network(source_ip, local_subnet) or not validate_arp_subnet(
+        subnet, local_subnet
+    ):
         raise ValueError("Invalid subnet or local network configuration")
     hosts = discover_advanced(
-        subnet,
-        local_subnet,
-        source_ip,
-        timeout,
-        max_workers,
-        tcp_ports
+        subnet, local_subnet, source_ip, timeout, max_workers, tcp_ports
     )
     hosts = enrich_discovered_hosts(hosts, max_workers)
     timestamp = get_utc_timestamp()
@@ -126,15 +153,18 @@ def discover_advanced_and_save(
         save_network_scan(connection, timestamp, subnet, max_workers, timeout, hosts)
     return hosts
 
+
 def discover_advanced_local_and_save(
     db_path: str,
     timeout: float = 1.0,
     max_workers: int = 20,
-    tcp_ports: list[int] | None = None
+    tcp_ports: list[int] | None = None,
 ) -> list[dict]:
     network = get_primary_network()
     if network is None:
         raise RuntimeError("Unable to detect primary network")
     subnet = network["subnet"]
     ip_address = network["ip_address"]
-    return discover_advanced_and_save(db_path, subnet, subnet, ip_address, timeout, max_workers, tcp_ports)
+    return discover_advanced_and_save(
+        db_path, subnet, subnet, ip_address, timeout, max_workers, tcp_ports
+    )

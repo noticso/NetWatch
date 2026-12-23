@@ -1,17 +1,29 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from api.config import get_db_path
-from .routers import alerts, discovery, hosts, history, monitoring, tcp, scheduler, notifications, websocket, network, info
-from contextlib import asynccontextmanager
-from .schemas.health import HealthResponse
-from netwatch.scheduler import (
-    create_scheduler,
-    restore_monitoring_jobs
-)
-from .websocket_manager import ConnectionManager
-import asyncio
-from .event_dispatcher import EventDispatcher
+from netwatch.scheduler import create_scheduler, restore_monitoring_jobs
 from netwatch.version import API_VERSION
+
+from .event_dispatcher import EventDispatcher
+from .routers import (
+    alerts,
+    discovery,
+    history,
+    hosts,
+    info,
+    monitoring,
+    network,
+    notifications,
+    scheduler,
+    tcp,
+    websocket,
+)
+from .schemas.health import HealthResponse
+from .websocket_manager import ConnectionManager
+
 description = """
 # NetWatch — Network Monitoring and Discovery System
 
@@ -58,50 +70,39 @@ Only monitor and scan networks and devices you own or have permission to assess.
 """
 
 tags_metadata = [
-    {
-        "name": "Hosts",
-        "description": "Registered network hosts and device information"
-    },
+    {"name": "Hosts", "description": "Registered network hosts and device information"},
     {
         "name": "Monitoring",
-        "description": "ICMP monitoring and network performance measurements"
+        "description": "ICMP monitoring and network performance measurements",
     },
     {
         "name": "Discovery",
-        "description": "Local network discovery and host identification"
+        "description": "Local network discovery and host identification",
     },
-    {
-        "name": "TCP",
-        "description": "TCP port scanning and service identification"
-    },
-    {
-        "name": "History",
-        "description": "Historical monitoring and scanning data"
-    },
-    {
-        "name": "Alerts",
-        "description": "Active alerts and alert history"
-    },
+    {"name": "TCP", "description": "TCP port scanning and service identification"},
+    {"name": "History", "description": "Historical monitoring and scanning data"},
+    {"name": "Alerts", "description": "Active alerts and alert history"},
     {
         "name": "Scheduler",
-        "description": "Scheduled host monitoring and periodic job management"
+        "description": "Scheduled host monitoring and periodic job management",
     },
     {
         "name": "Notifications",
-        "description": "In-app notifications, unread counters and notification read management."
+        "description": "In-app notifications, unread counters and notification read management.",
     },
     {
         "name": "Network",
-        "description": "Local network interfaces and primary network information"
+        "description": "Local network interfaces and primary network information",
     },
     {
         "name": "Info",
-        "description": "Backend version and runtime environment information"
-    }
+        "description": "Backend version and runtime environment information",
+    },
 ]
 
+
 @asynccontextmanager
-async def lifespan(app:FastAPI):
+async def lifespan(app: FastAPI):
     db_path = get_db_path()
     scheduler = create_scheduler(db_path)
     app.state.scheduler = scheduler
@@ -111,14 +112,13 @@ async def lifespan(app:FastAPI):
         loop = asyncio.get_running_loop()
         event_dispatcher = EventDispatcher(app.state.connection_manager, loop)
         app.state.event_dispatcher = event_dispatcher
-       
-        restore_monitoring_jobs(
-            scheduler, db_path, event_dispatcher.dispatch
-        )
+
+        restore_monitoring_jobs(scheduler, db_path, event_dispatcher.dispatch)
         scheduler.resume()
         yield
     finally:
         scheduler.shutdown(wait=True)
+
 
 app = FastAPI(
     title="NetWatch API",
@@ -126,7 +126,7 @@ app = FastAPI(
     version=API_VERSION,
     description=description,
     openapi_tags=tags_metadata,
-    lifespan=lifespan
+    lifespan=lifespan,
 )
 app.include_router(alerts.router)
 app.include_router(discovery.router)
@@ -140,9 +140,7 @@ app.include_router(websocket.router)
 app.include_router(network.router)
 app.include_router(info.router)
 
+
 @app.get("/health", response_model=HealthResponse)
 async def health_check() -> dict:
-    return {
-        "status" : "ok",
-        "service" : "NetWatch"
-    }
+    return {"status": "ok", "service": "NetWatch"}

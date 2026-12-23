@@ -6,36 +6,39 @@ import time
 
 def calculate_checksum(data):
     if len(data) % 2 != 0:
-        data += b'\x00'
+        data += b"\x00"
     total = 0
     for i in range(0, len(data), 2):
-        total += data[i] * 256 + data[i+1]
+        total += data[i] * 256 + data[i + 1]
     while total > 65535:
         low_word = total % 65536
         carry = total // 65536
         total = low_word + carry
     return 65535 - total
 
-def measure_rtt(server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1.0) -> float | None:
+
+def measure_rtt(
+    server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1.0
+) -> float | None:
     identifier = secrets.randbelow(2**16)
     sequence_number = secrets.randbelow(2**16)
     header = struct.pack(
         "!BBHHH",
-        8, # type: ECHO_REQUEST
-        0, # CODE
-        0, # temporary checksum
+        8,  # type: ECHO_REQUEST
+        0,  # CODE
+        0,  # temporary checksum
         identifier,
-        sequence_number
+        sequence_number,
     )
     message = header + payload
     checksum = calculate_checksum(message)
     header = struct.pack(
         "!BBHHH",
-        8, # type: ECHO_REQUEST
-        0, # CODE
+        8,  # type: ECHO_REQUEST
+        0,  # CODE
         checksum,
         identifier,
-        sequence_number
+        sequence_number,
     )
     message = header + payload
     with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP) as sock:
@@ -53,25 +56,31 @@ def measure_rtt(server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1
                 received_at = time.monotonic()
             except socket.timeout:
                 return None
-            if len(packet) < 20: # The IP header is at least 20 bytes.
+            if len(packet) < 20:  # The IP header is at least 20 bytes.
                 continue
-            ihl = packet[0] & 15 # Mask the low four bits to read the IP header length (IHL).
+            ihl = (
+                packet[0] & 15
+            )  # Mask the low four bits to read the IP header length (IHL).
             ip_header_length = ihl * 4
-            if ihl < 5: # The IP header is at least 20 bytes, so IHL is at least 5.
+            if ihl < 5:  # The IP header is at least 20 bytes, so IHL is at least 5.
                 continue
             if len(packet) < ip_header_length + 8:
                 continue
-            icmp_message = packet[ip_header_length:] # Slice out the ICMP message.
-            message_type,code, received_checksum, received_identifier, received_sequence = (
-                 struct.unpack("!BBHHH", icmp_message[:8]) # Inverse of struct.pack.
-            )
+            icmp_message = packet[ip_header_length:]  # Slice out the ICMP message.
+            (
+                message_type,
+                code,
+                received_checksum,
+                received_identifier,
+                received_sequence,
+            ) = struct.unpack("!BBHHH", icmp_message[:8])  # Inverse of struct.pack.
             matching_reply = (
                 message_type == 0
                 and code == 0
                 and received_identifier == identifier
                 and received_sequence == sequence_number
                 and sender[0] == server_ip
-                )
+            )
             valid_checksum = calculate_checksum(icmp_message) == 0
             # Ignore packets that are not valid replies to this request.
             if not matching_reply or not valid_checksum:
@@ -80,7 +89,13 @@ def measure_rtt(server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1
             rtt_ms = (received_at - sent_at) * 1000
             return rtt_ms
 
-def measure_statistics(server_ip: str, payload: bytes = b"NetWatch", timeout: float = 1.0, attempts: int=4) -> dict[str, int|float | None]:
+
+def measure_statistics(
+    server_ip: str,
+    payload: bytes = b"NetWatch",
+    timeout: float = 1.0,
+    attempts: int = 4,
+) -> dict[str, int | float | None]:
     if attempts <= 0:
         raise ValueError("The number of attempts must be greater than zero.")
     rtt_list = []
@@ -102,5 +117,5 @@ def measure_statistics(server_ip: str, payload: bytes = b"NetWatch", timeout: fl
         "packet_loss": packet_loss,
         "rtt_min": rtt_min,
         "rtt_max": rtt_max,
-        "rtt_avg": rtt_avg
+        "rtt_avg": rtt_avg,
     }

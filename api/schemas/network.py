@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 
+
 class NetworkInterfaceResponse(BaseModel):
     name: str
     ip_address: str

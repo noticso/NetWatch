@@ -1,13 +1,17 @@
-from scapy.all import Ether, ARP, srp, conf, get_if_hwaddr
 import ipaddress
+
+from scapy.all import conf, get_if_hwaddr, srp
+from scapy.layers.l2 import ARP, Ether
 
 from .discovery import get_subnet_hosts
 from .interfaces import get_local_networks
 
-def build_arp_request(    
-        target_ip: str | list[str],
-        source_ip: str | None = None,
-        source_mac: str | None = None):
+
+def build_arp_request(
+    target_ip: str | list[str],
+    source_ip: str | None = None,
+    source_mac: str | None = None,
+):
     ethernet = Ether(dst="ff:ff:ff:ff:ff:ff")
     arp_request = ARP(pdst=target_ip)
     if source_ip is not None:
@@ -17,19 +21,26 @@ def build_arp_request(
         arp_request.hwsrc = source_mac
     return ethernet / arp_request
 
+
 def validate_arp_response(received, target_ip: str) -> bool:
-    return received.haslayer(ARP) and received[ARP].op == 2 and received[ARP].psrc == target_ip
+    return (
+        received.haslayer(ARP)
+        and received[ARP].op == 2
+        and received[ARP].psrc == target_ip
+    )
+
 
 def get_scapy_interface(ip_address: str) -> str | None:
     count = 0
     for iface in conf.ifaces.values():
         if ip_address in iface.ips.get(4, []):
-                res = iface.network_name
-                count += 1
+            res = iface.network_name
+            count += 1
     if count != 1:
         return None
     else:
         return res
+
 
 def get_interface_mac(interface: str) -> str | None:
     try:
@@ -37,11 +48,12 @@ def get_interface_mac(interface: str) -> str | None:
     except ValueError:
         return None
 
+
 def discover_arp_host(
     target_ip: str,
     timeout: float = 1.0,
     interface: str | None = None,
-    source_ip: str | None = None
+    source_ip: str | None = None,
 ) -> dict | None:
     source_mac = None
     if interface is not None:
@@ -54,17 +66,15 @@ def discover_arp_host(
         return None
     for sent, received in answered:
         if validate_arp_response(received, target_ip):
-            return {
-                "ip": received.psrc,
-                "mac" : received.hwsrc
-            }
+            return {"ip": received.psrc, "mac": received.hwsrc}
     return None
+
 
 def build_arp_scan_request(
     subnet: str,
     source_ip: str | None = None,
     source_mac: str | None = None,
-    target_hosts: list[str] | None = None
+    target_hosts: list[str] | None = None,
 ):
     hosts = get_subnet_hosts(subnet)
 
@@ -80,6 +90,7 @@ def build_arp_scan_request(
 
     return build_arp_request(hosts, source_ip, source_mac)
 
+
 def validate_arp_subnet(subnet: str, local_subnet: str) -> bool:
     try:
         net_s = ipaddress.IPv4Network(subnet)
@@ -92,19 +103,20 @@ def validate_arp_subnet(subnet: str, local_subnet: str) -> bool:
     except ValueError:
         return False
 
+
 def discover_arp_subnet(
     subnet: str,
     local_subnet: str,
     source_ip: str,
     timeout: float = 1.0,
-    target_hosts: list[str] | None = None
+    target_hosts: list[str] | None = None,
 ) -> list[dict]:
     if not validate_arp_subnet(subnet, local_subnet):
         return []
     if not validate_local_network(source_ip, local_subnet):
         return []
     try:
-        if not (ipaddress.ip_address(source_ip) in ipaddress.ip_network(local_subnet)):
+        if ipaddress.ip_address(source_ip) not in ipaddress.ip_network(local_subnet):
             return []
     except ValueError:
         return []
@@ -124,16 +136,11 @@ def discover_arp_subnet(
         if validate_arp_response(received, sent[ARP].pdst):
             if received.psrc not in seen_ips:
                 seen_ips.add(received.psrc)
-                hosts.append({
-                    "ip": received.psrc,
-                    "mac": received.hwsrc
-                })
+                hosts.append({"ip": received.psrc, "mac": received.hwsrc})
     return hosts
 
-def validate_local_network(
-    source_ip: str,
-    local_subnet: str
-) -> bool:
+
+def validate_local_network(source_ip: str, local_subnet: str) -> bool:
     networks = get_local_networks()
     for network in networks:
         if network["ip_address"] == source_ip and network["subnet"] == local_subnet:

@@ -1,4 +1,6 @@
 from pydantic import BaseModel
+
+
 class BackendInfoResponse(BaseModel):
     name: str
     version: str

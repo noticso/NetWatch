@@ -1,6 +1,7 @@
 import time
-from .icmp import measure_statistics
+
 from .dns import resolve_hostname
+from .icmp import measure_statistics
 
 
 def monitor_host(hostname: str) -> dict | None:
@@ -11,7 +12,10 @@ def monitor_host(hostname: str) -> dict | None:
     results = measure_statistics(ip)
     return results
 
-def monitor_continuous(hostname: str, interval: float = 5.0, cycles: int = 3 ) -> list[dict | None]:
+
+def monitor_continuous(
+    hostname: str, interval: float = 5.0, cycles: int = 3
+) -> list[dict | None]:
     results = []
     for i in range(cycles):
         result = monitor_host(hostname)

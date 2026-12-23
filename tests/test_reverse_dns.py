@@ -1,31 +1,22 @@
+import socket
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-import socket
-import time
 
-from netwatch.dns import resolve_ip
-from netwatch.discovery import enrich_discovered_hosts
+from api.schemas.discovery import AdvancedDiscoveredHostResponse, DiscoveredHostResponse
 from netwatch.database import (
-    initialize_database,
     get_connection,
-    upsert_host,
+    get_host_by_ip,
+    initialize_database,
     save_network_scan,
-    get_host_by_ip
+    upsert_host,
 )
-from netwatch.persistence import (
-    discover_and_save,
-    discover_advanced_and_save
-)
-from api.schemas.discovery import (
-    DiscoveredHostResponse,
-    AdvancedDiscoveredHostResponse
-)
+from netwatch.discovery import enrich_discovered_hosts
+from netwatch.dns import resolve_ip
+from netwatch.persistence import discover_advanced_and_save, discover_and_save
 
-
-SCHEMA = str(
-    Path(__file__).resolve().parent.parent / "data" / "schema.sql"
-)
+SCHEMA = str(Path(__file__).resolve().parent.parent / "data" / "schema.sql")
 
 TIMESTAMP = "2026-12-14T12:00:00+00:00"
 SUBNET = "192.168.1.0/24"
@@ -35,14 +26,11 @@ SUBNET = "192.168.1.0/24"
 # REVERSE DNS
 # ============================================================
 
+
 def rdns01():
     with patch(
         "netwatch.dns.socket.gethostbyaddr",
-        return_value=(
-            "desktop.local",
-            [],
-            ["192.168.1.10"]
-        )
+        return_value=("desktop.local", [], ["192.168.1.10"]),
     ) as lookup:
         result = resolve_ip("192.168.1.10")
 
@@ -52,8 +40,7 @@ def rdns01():
 
 def rdns02():
     with patch(
-        "netwatch.dns.socket.gethostbyaddr",
-        side_effect=socket.herror("Host not found")
+        "netwatch.dns.socket.gethostbyaddr", side_effect=socket.herror("Host not found")
     ):
         assert resolve_ip("192.168.1.10") is None
 
@@ -61,7 +48,7 @@ def rdns02():
 def rdns03():
     with patch(
         "netwatch.dns.socket.gethostbyaddr",
-        side_effect=socket.gaierror("Resolution failed")
+        side_effect=socket.gaierror("Resolution failed"),
     ):
         assert resolve_ip("192.168.1.10") is None
 
@@ -69,19 +56,14 @@ def rdns03():
 def rdns04():
     with patch(
         "netwatch.dns.socket.gethostbyaddr",
-        return_value=(
-            "192.168.1.10",
-            [],
-            ["192.168.1.10"]
-        )
+        return_value=("192.168.1.10", [], ["192.168.1.10"]),
     ):
         assert resolve_ip("192.168.1.10") is None
 
 
 def rdns05():
     with patch(
-        "netwatch.dns.socket.gethostbyaddr",
-        return_value=("", [], ["192.168.1.10"])
+        "netwatch.dns.socket.gethostbyaddr", return_value=("", [], ["192.168.1.10"])
     ):
         assert resolve_ip("192.168.1.10") is None
 
@@ -89,6 +71,7 @@ def rdns05():
 # ============================================================
 # DISCOVERY ENRICHMENT
 # ============================================================
+
 
 def rdns06():
     with patch("netwatch.discovery.resolve_ip") as resolver:
@@ -98,14 +81,9 @@ def rdns06():
 
 
 def rdns07():
-    hosts = [
-        {"ip": "192.168.1.10", "rtt": 12.5}
-    ]
+    hosts = [{"ip": "192.168.1.10", "rtt": 12.5}]
 
-    with patch(
-        "netwatch.discovery.resolve_ip",
-        return_value="desktop.local"
-    ):
+    with patch("netwatch.discovery.resolve_ip", return_value="desktop.local"):
         result = enrich_discovered_hosts(hosts)
 
         assert result == [
@@ -113,27 +91,17 @@ def rdns07():
                 "ip": "192.168.1.10",
                 "rtt": 12.5,
                 "hostname": "desktop.local",
-                "vendor": None
+                "vendor": None,
             }
         ]
 
 
-
 def rdns08():
-    hosts = [
-        {"ip": "192.168.1.10", "rtt": 12.5},
-        {"ip": "192.168.1.20", "rtt": 20.0}
-    ]
+    hosts = [{"ip": "192.168.1.10", "rtt": 12.5}, {"ip": "192.168.1.20", "rtt": 20.0}]
 
-    names = {
-        "192.168.1.10": "desktop.local",
-        "192.168.1.20": None
-    }
+    names = {"192.168.1.10": "desktop.local", "192.168.1.20": None}
 
-    with patch(
-        "netwatch.discovery.resolve_ip",
-        side_effect=lambda ip: names[ip]
-    ):
+    with patch("netwatch.discovery.resolve_ip", side_effect=lambda ip: names[ip]):
         result = enrich_discovered_hosts(hosts)
 
         assert len(result) == 2
@@ -146,7 +114,7 @@ def rdns09():
     hosts = [
         {"ip": "192.168.1.10", "rtt": 10.0},
         {"ip": "192.168.1.20", "rtt": 20.0},
-        {"ip": "192.168.1.30", "rtt": 30.0}
+        {"ip": "192.168.1.30", "rtt": 30.0},
     ]
 
     def fake_resolver(ip):
@@ -157,18 +125,10 @@ def rdns09():
 
         return f"host-{ip}"
 
-    with patch(
-        "netwatch.discovery.resolve_ip",
-        side_effect=fake_resolver
-    ):
-        result = enrich_discovered_hosts(
-            hosts,
-            max_workers=3
-        )
+    with patch("netwatch.discovery.resolve_ip", side_effect=fake_resolver):
+        result = enrich_discovered_hosts(hosts, max_workers=3)
 
-        assert [host["ip"] for host in result] == [
-            host["ip"] for host in hosts
-        ]
+        assert [host["ip"] for host in result] == [host["ip"] for host in hosts]
 
         for host in result:
             assert host["hostname"] == f"host-{host['ip']}"
@@ -180,21 +140,15 @@ def rdns10():
             "ip": "192.168.1.10",
             "rtt": None,
             "mac": "AA:BB:CC:DD:EE:FF",
-            "discovery_method": "ARP"
+            "discovery_method": "ARP",
         }
     ]
 
     original = [host.copy() for host in hosts]
 
     with (
-        patch(
-            "netwatch.discovery.resolve_ip",
-            return_value="printer.local"
-        ),
-        patch(
-            "netwatch.discovery.identify_vendor",
-            return_value=None
-        )
+        patch("netwatch.discovery.resolve_ip", return_value="printer.local"),
+        patch("netwatch.discovery.identify_vendor", return_value=None),
     ):
         result = enrich_discovered_hosts(hosts)
 
@@ -202,16 +156,13 @@ def rdns10():
         assert result is not hosts
         assert result[0] is not hosts[0]
 
-        assert result[0] == {
-            **original[0],
-            "hostname": "printer.local",
-            "vendor": None
-        }
+        assert result[0] == {**original[0], "hostname": "printer.local", "vendor": None}
 
 
 # ============================================================
 # DATABASE PERSISTENCE
 # ============================================================
+
 
 def rdns11():
     with TemporaryDirectory() as directory:
@@ -227,21 +178,12 @@ def rdns11():
                 SUBNET,
                 20,
                 1.0,
-                [
-                    {
-                        "ip": "192.168.1.10",
-                        "rtt": 10.0,
-                        "hostname": "desktop.local"
-                    }
-                ]
+                [{"ip": "192.168.1.10", "rtt": 10.0, "hostname": "desktop.local"}],
             )
 
             connection.commit()
 
-            host = get_host_by_ip(
-                connection,
-                "192.168.1.10"
-            )
+            host = get_host_by_ip(connection, "192.168.1.10")
 
             assert host["ip_address"] == "192.168.1.10"
             assert host["hostname"] == "desktop.local"
@@ -258,11 +200,7 @@ def rdns12():
         connection = get_connection(db_path)
 
         try:
-            upsert_host(
-                connection,
-                "192.168.1.10",
-                "existing.local"
-            )
+            upsert_host(connection, "192.168.1.10", "existing.local")
 
             save_network_scan(
                 connection,
@@ -270,21 +208,12 @@ def rdns12():
                 SUBNET,
                 20,
                 1.0,
-                [
-                    {
-                        "ip": "192.168.1.10",
-                        "rtt": 10.0,
-                        "hostname": None
-                    }
-                ]
+                [{"ip": "192.168.1.10", "rtt": 10.0, "hostname": None}],
             )
 
             connection.commit()
 
-            host = get_host_by_ip(
-                connection,
-                "192.168.1.10"
-            )
+            host = get_host_by_ip(connection, "192.168.1.10")
 
             assert host["hostname"] == "existing.local"
 
@@ -300,11 +229,7 @@ def rdns13():
         connection = get_connection(db_path)
 
         try:
-            upsert_host(
-                connection,
-                "192.168.1.10",
-                "old.local"
-            )
+            upsert_host(connection, "192.168.1.10", "old.local")
 
             save_network_scan(
                 connection,
@@ -312,21 +237,12 @@ def rdns13():
                 SUBNET,
                 20,
                 1.0,
-                [
-                    {
-                        "ip": "192.168.1.10",
-                        "rtt": 10.0,
-                        "hostname": "new.local"
-                    }
-                ]
+                [{"ip": "192.168.1.10", "rtt": 10.0, "hostname": "new.local"}],
             )
 
             connection.commit()
 
-            host = get_host_by_ip(
-                connection,
-                "192.168.1.10"
-            )
+            host = get_host_by_ip(connection, "192.168.1.10")
 
             assert host["hostname"] == "new.local"
 
@@ -348,20 +264,12 @@ def rdns14():
                 SUBNET,
                 20,
                 1.0,
-                [
-                    {
-                        "ip": "192.168.1.10",
-                        "rtt": 10.0
-                    }
-                ]
+                [{"ip": "192.168.1.10", "rtt": 10.0}],
             )
 
             connection.commit()
 
-            host = get_host_by_ip(
-                connection,
-                "192.168.1.10"
-            )
+            host = get_host_by_ip(connection, "192.168.1.10")
 
             assert host["hostname"] is None
 
@@ -373,6 +281,7 @@ def rdns14():
 # STANDARD DISCOVERY INTEGRATION
 # ============================================================
 
+
 def rdns15():
     with TemporaryDirectory() as directory:
         db_path = str(Path(directory) / "test.db")
@@ -380,28 +289,18 @@ def rdns15():
 
         discovered = [
             {"ip": "192.168.1.10", "rtt": 10.0},
-            {"ip": "192.168.1.20", "rtt": 20.0}
+            {"ip": "192.168.1.20", "rtt": 20.0},
         ]
 
-        names = {
-            "192.168.1.10": "desktop.local",
-            "192.168.1.20": None
-        }
+        names = {"192.168.1.10": "desktop.local", "192.168.1.20": None}
 
         with (
+            patch("netwatch.persistence.discover_hosts", return_value=discovered),
             patch(
-                "netwatch.persistence.discover_hosts",
-                return_value=discovered
-            ),
-            patch(
-                "netwatch.discovery.resolve_ip",
-                side_effect=lambda ip: names[ip]
-            ) as resolver
+                "netwatch.discovery.resolve_ip", side_effect=lambda ip: names[ip]
+            ) as resolver,
         ):
-            result = discover_and_save(
-                db_path,
-                SUBNET
-            )
+            result = discover_and_save(db_path, SUBNET)
 
             assert resolver.call_count == 2
             assert len(result) == 2
@@ -411,15 +310,9 @@ def rdns15():
         connection = get_connection(db_path)
 
         try:
-            first = get_host_by_ip(
-                connection,
-                "192.168.1.10"
-            )
+            first = get_host_by_ip(connection, "192.168.1.10")
 
-            second = get_host_by_ip(
-                connection,
-                "192.168.1.20"
-            )
+            second = get_host_by_ip(connection, "192.168.1.20")
 
             assert first["hostname"] == "desktop.local"
             assert second["hostname"] is None
@@ -432,6 +325,7 @@ def rdns15():
 # ADVANCED DISCOVERY INTEGRATION
 # ============================================================
 
+
 def rdns16():
     with TemporaryDirectory() as directory:
         db_path = str(Path(directory) / "test.db")
@@ -442,55 +336,34 @@ def rdns16():
                 "ip": "192.168.1.10",
                 "rtt": 12.0,
                 "mac": None,
-                "discovery_method": "ICMP"
+                "discovery_method": "ICMP",
             },
             {
                 "ip": "192.168.1.20",
                 "rtt": None,
                 "mac": "AA:BB:CC:DD:EE:FF",
-                "discovery_method": "ARP"
+                "discovery_method": "ARP",
             },
-            {
-                "ip": "192.168.1.30",
-                "rtt": None,
-                "mac": None,
-                "discovery_method": "TCP"
-            }
+            {"ip": "192.168.1.30", "rtt": None, "mac": None, "discovery_method": "TCP"},
         ]
 
         names = {
             "192.168.1.10": "desktop.local",
             "192.168.1.20": "printer.local",
-            "192.168.1.30": None
+            "192.168.1.30": None,
         }
 
         with (
+            patch("netwatch.persistence.validate_local_network", return_value=True),
+            patch("netwatch.persistence.validate_arp_subnet", return_value=True),
+            patch("netwatch.persistence.discover_advanced", return_value=discovered),
             patch(
-                "netwatch.persistence.validate_local_network",
-                return_value=True
-            ),
-            patch(
-                "netwatch.persistence.validate_arp_subnet",
-                return_value=True
-            ),
-            patch(
-                "netwatch.persistence.discover_advanced",
-                return_value=discovered
-            ),
-            patch(
-                "netwatch.discovery.resolve_ip",
-                side_effect=lambda ip: names[ip]
+                "netwatch.discovery.resolve_ip", side_effect=lambda ip: names[ip]
             ) as resolver,
-            patch(
-                "netwatch.discovery.identify_vendor",
-                return_value=None
-            )
+            patch("netwatch.discovery.identify_vendor", return_value=None),
         ):
             result = discover_advanced_and_save(
-                db_path,
-                SUBNET,
-                SUBNET,
-                "192.168.1.100"
+                db_path, SUBNET, SUBNET, "192.168.1.100"
             )
 
             assert resolver.call_count == 3
@@ -500,7 +373,7 @@ def rdns16():
                 assert enriched == {
                     **original,
                     "hostname": names[original["ip"]],
-                    "vendor": None
+                    "vendor": None,
                 }
 
         connection = get_connection(db_path)
@@ -514,27 +387,24 @@ def rdns16():
         finally:
             connection.close()
 
+
 # ============================================================
 # PYDANTIC RESPONSE MODELS
 # ============================================================
 
+
 def rdns17():
     response = DiscoveredHostResponse(
-        ip="192.168.1.10",
-        rtt=12.0,
-        hostname="desktop.local"
+        ip="192.168.1.10", rtt=12.0, hostname="desktop.local"
     )
 
     assert response.model_dump() == {
         "ip": "192.168.1.10",
         "rtt": 12.0,
-        "hostname": "desktop.local"
+        "hostname": "desktop.local",
     }
 
-    legacy_response = DiscoveredHostResponse(
-        ip="192.168.1.10",
-        rtt=12.0
-    )
+    legacy_response = DiscoveredHostResponse(ip="192.168.1.10", rtt=12.0)
 
     assert legacy_response.hostname is None
 
@@ -545,7 +415,7 @@ def rdns18():
         mac="AA:BB:CC:DD:EE:FF",
         rtt=None,
         hostname="printer.local",
-        discovery_method="ARP"
+        discovery_method="ARP",
     )
 
     assert response.model_dump() == {
@@ -554,18 +424,16 @@ def rdns18():
         "rtt": None,
         "hostname": "printer.local",
         "vendor": None,
-        "discovery_method": "ARP"
+        "discovery_method": "ARP",
     }
 
     legacy_response = AdvancedDiscoveredHostResponse(
-        ip="192.168.1.20",
-        mac="AA:BB:CC:DD:EE:FF",
-        rtt=None,
-        discovery_method="ARP"
+        ip="192.168.1.20", mac="AA:BB:CC:DD:EE:FF", rtt=None, discovery_method="ARP"
     )
 
     assert legacy_response.hostname is None
     assert legacy_response.vendor is None
+
 
 # ============================================================
 # TEST REGISTRY
@@ -589,13 +457,14 @@ TESTS = [
     (rdns15, "Standard Discovery Integration"),
     (rdns16, "Advanced Discovery Integration"),
     (rdns17, "Standard Discovery Response Model"),
-    (rdns18, "Advanced Discovery Response Model")
+    (rdns18, "Advanced Discovery Response Model"),
 ]
 
 
 # ============================================================
 # TEST RUNNER
 # ============================================================
+
 
 def main():
     print("\n" + "=" * 70)
@@ -609,16 +478,10 @@ def main():
             test()
             passed += 1
 
-            print(
-                f"Test RDNS-{index:02d} "
-                f"{name} - PASSED"
-            )
+            print(f"Test RDNS-{index:02d} {name} - PASSED")
 
         except Exception as error:
-            print(
-                f"Test RDNS-{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test RDNS-{index:02d} {name} - FAILED: {error!r}")
 
             raise
 

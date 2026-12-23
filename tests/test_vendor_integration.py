@@ -4,29 +4,20 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from netwatch.discovery import enrich_discovered_hosts
-from netwatch.database import initialize_database
-from api.schemas.discovery import (
-    DiscoveredHostResponse,
-    AdvancedDiscoveredHostResponse
-)
 from api.app import app
+from api.schemas.discovery import AdvancedDiscoveredHostResponse, DiscoveredHostResponse
+from netwatch.database import initialize_database
+from netwatch.discovery import enrich_discovered_hosts
 
+SCHEMA = str(Path(__file__).resolve().parent.parent / "data" / "schema.sql")
 
-SCHEMA = str(
-    Path(__file__).resolve().parent.parent / "data" / "schema.sql"
-)
-
-VENDORS = {
-    "001B63": "Apple, Inc.",
-    "000C29": "VMware, Inc."
-}
+VENDORS = {"001B63": "Apple, Inc.", "000C29": "VMware, Inc."}
 
 HOST = {
     "ip": "192.168.1.10",
     "mac": "00:1B:63:84:45:E6",
     "rtt": None,
-    "discovery_method": "ARP"
+    "discovery_method": "ARP",
 }
 
 
@@ -34,38 +25,23 @@ HOST = {
 # DISCOVERY ENRICHMENT
 # ============================================================
 
+
 def vendor01():
     with (
-        patch(
-            "netwatch.discovery.resolve_ip",
-            return_value="desktop.local"
-        ),
-        patch(
-            "netwatch.oui.load_oui_database",
-            return_value=VENDORS
-        )
+        patch("netwatch.discovery.resolve_ip", return_value="desktop.local"),
+        patch("netwatch.oui.load_oui_database", return_value=VENDORS),
     ):
         result = enrich_discovered_hosts([HOST])
 
         assert result == [
-            {
-                **HOST,
-                "hostname": "desktop.local",
-                "vendor": "Apple, Inc."
-            }
+            {**HOST, "hostname": "desktop.local", "vendor": "Apple, Inc."}
         ]
 
 
 def vendor02():
     with (
-        patch(
-            "netwatch.discovery.resolve_ip",
-            return_value=None
-        ),
-        patch(
-            "netwatch.oui.load_oui_database",
-            return_value=VENDORS
-        )
+        patch("netwatch.discovery.resolve_ip", return_value=None),
+        patch("netwatch.oui.load_oui_database", return_value=VENDORS),
     ):
         result = enrich_discovered_hosts([HOST])
 
@@ -74,20 +50,11 @@ def vendor02():
 
 
 def vendor03():
-    host = {
-        **HOST,
-        "mac": "00:FF:EE:12:34:56"
-    }
+    host = {**HOST, "mac": "00:FF:EE:12:34:56"}
 
     with (
-        patch(
-            "netwatch.discovery.resolve_ip",
-            return_value="unknown.local"
-        ),
-        patch(
-            "netwatch.oui.load_oui_database",
-            return_value=VENDORS
-        )
+        patch("netwatch.discovery.resolve_ip", return_value="unknown.local"),
+        patch("netwatch.oui.load_oui_database", return_value=VENDORS),
     ):
         result = enrich_discovered_hosts([host])
 
@@ -96,19 +63,11 @@ def vendor03():
 
 
 def vendor04():
-    host = {
-        **HOST,
-        "mac": None
-    }
+    host = {**HOST, "mac": None}
 
     with (
-        patch(
-            "netwatch.discovery.resolve_ip",
-            return_value=None
-        ),
-        patch(
-            "netwatch.oui.load_oui_database"
-        ) as database
+        patch("netwatch.discovery.resolve_ip", return_value=None),
+        patch("netwatch.oui.load_oui_database") as database,
     ):
         result = enrich_discovered_hosts([host])
 
@@ -117,47 +76,25 @@ def vendor04():
 
 
 def vendor05():
-    host = {
-        "ip": "192.168.1.20",
-        "rtt": 12.5
-    }
+    host = {"ip": "192.168.1.20", "rtt": 12.5}
 
     with (
-        patch(
-            "netwatch.discovery.resolve_ip",
-            return_value="desktop.local"
-        ),
-        patch(
-            "netwatch.oui.load_oui_database"
-        ) as database
+        patch("netwatch.discovery.resolve_ip", return_value="desktop.local"),
+        patch("netwatch.oui.load_oui_database") as database,
     ):
         result = enrich_discovered_hosts([host])
 
-        assert result == [
-            {
-                **host,
-                "hostname": "desktop.local",
-                "vendor": None
-            }
-        ]
+        assert result == [{**host, "hostname": "desktop.local", "vendor": None}]
 
         database.assert_not_called()
 
 
 def vendor06():
-    host = {
-        **HOST,
-        "mac": "02:1B:63:84:45:E6"
-    }
+    host = {**HOST, "mac": "02:1B:63:84:45:E6"}
 
     with (
-        patch(
-            "netwatch.discovery.resolve_ip",
-            return_value=None
-        ),
-        patch(
-            "netwatch.oui.load_oui_database"
-        ) as database
+        patch("netwatch.discovery.resolve_ip", return_value=None),
+        patch("netwatch.oui.load_oui_database") as database,
     ):
         result = enrich_discovered_hosts([host])
 
@@ -167,14 +104,8 @@ def vendor06():
 
 def vendor07():
     with (
-        patch(
-            "netwatch.discovery.resolve_ip",
-            return_value="desktop.local"
-        ),
-        patch(
-            "netwatch.oui.load_oui_database",
-            return_value={}
-        )
+        patch("netwatch.discovery.resolve_ip", return_value="desktop.local"),
+        patch("netwatch.oui.load_oui_database", return_value={}),
     ):
         result = enrich_discovered_hosts([HOST])
 
@@ -185,29 +116,15 @@ def vendor07():
 def vendor08():
     hosts = [
         HOST.copy(),
-        {
-            **HOST,
-            "ip": "192.168.1.20",
-            "mac": "00:0C:29:12:34:56"
-        },
-        {
-            **HOST,
-            "ip": "192.168.1.30",
-            "mac": None
-        }
+        {**HOST, "ip": "192.168.1.20", "mac": "00:0C:29:12:34:56"},
+        {**HOST, "ip": "192.168.1.30", "mac": None},
     ]
 
     original = [host.copy() for host in hosts]
 
     with (
-        patch(
-            "netwatch.discovery.resolve_ip",
-            return_value=None
-        ),
-        patch(
-            "netwatch.oui.load_oui_database",
-            return_value=VENDORS
-        )
+        patch("netwatch.discovery.resolve_ip", return_value=None),
+        patch("netwatch.oui.load_oui_database", return_value=VENDORS),
     ):
         result = enrich_discovered_hosts(hosts)
 
@@ -216,12 +133,10 @@ def vendor08():
         assert [host["vendor"] for host in result] == [
             "Apple, Inc.",
             "VMware, Inc.",
-            None
+            None,
         ]
 
-        assert [host["ip"] for host in result] == [
-            host["ip"] for host in original
-        ]
+        assert [host["ip"] for host in result] == [host["ip"] for host in original]
 
         assert hosts == original
 
@@ -231,12 +146,8 @@ def vendor08():
 
 def vendor09():
     with (
-        patch(
-            "netwatch.discovery.resolve_ip"
-        ) as resolver,
-        patch(
-            "netwatch.discovery.identify_vendor"
-        ) as vendor
+        patch("netwatch.discovery.resolve_ip") as resolver,
+        patch("netwatch.discovery.identify_vendor") as vendor,
     ):
         assert enrich_discovered_hosts([]) == []
 
@@ -248,24 +159,21 @@ def vendor09():
 # PYDANTIC RESPONSE MODELS
 # ============================================================
 
+
 def vendor10():
     response = AdvancedDiscoveredHostResponse(
-        **HOST,
-        hostname="desktop.local",
-        vendor="Apple, Inc."
+        **HOST, hostname="desktop.local", vendor="Apple, Inc."
     )
 
     assert response.model_dump() == {
         **HOST,
         "hostname": "desktop.local",
-        "vendor": "Apple, Inc."
+        "vendor": "Apple, Inc.",
     }
 
 
 def vendor11():
-    response = AdvancedDiscoveredHostResponse(
-        **HOST
-    )
+    response = AdvancedDiscoveredHostResponse(**HOST)
 
     assert response.vendor is None
     assert response.hostname is None
@@ -273,10 +181,7 @@ def vendor11():
 
 def vendor12():
     response = DiscoveredHostResponse(
-        ip="192.168.1.10",
-        rtt=12.5,
-        hostname="desktop.local",
-        vendor=None
+        ip="192.168.1.10", rtt=12.5, hostname="desktop.local", vendor=None
     )
 
     assert "vendor" not in response.model_dump()
@@ -286,36 +191,24 @@ def vendor12():
 # HTTP API INTEGRATION
 # ============================================================
 
+
 def vendor13():
     with TemporaryDirectory() as directory:
         db_path = str(Path(directory) / "test.db")
         initialize_database(db_path, SCHEMA)
 
-        discovered = {
-            **HOST,
-            "hostname": "desktop.local",
-            "vendor": "Apple, Inc."
-        }
+        discovered = {**HOST, "hostname": "desktop.local", "vendor": "Apple, Inc."}
 
         with (
-            patch(
-                "api.app.get_db_path",
-                return_value=db_path
-            ),
-            patch(
-                "api.routers.discovery.get_db_path",
-                return_value=db_path
-            ),
+            patch("api.app.get_db_path", return_value=db_path),
+            patch("api.routers.discovery.get_db_path", return_value=db_path),
             patch(
                 "api.routers.discovery.discover_advanced_local_and_save",
-                return_value=[discovered]
-            )
+                return_value=[discovered],
+            ),
         ):
             with TestClient(app) as client:
-                response = client.post(
-                    "/discovery/local/advanced",
-                    json={}
-                )
+                response = client.post("/discovery/local/advanced", json={})
 
                 assert response.status_code == 200
                 assert response.json() == [discovered]
@@ -326,31 +219,18 @@ def vendor14():
         db_path = str(Path(directory) / "test.db")
         initialize_database(db_path, SCHEMA)
 
-        discovered = {
-            **HOST,
-            "hostname": None,
-            "vendor": None
-        }
+        discovered = {**HOST, "hostname": None, "vendor": None}
 
         with (
-            patch(
-                "api.app.get_db_path",
-                return_value=db_path
-            ),
-            patch(
-                "api.routers.discovery.get_db_path",
-                return_value=db_path
-            ),
+            patch("api.app.get_db_path", return_value=db_path),
+            patch("api.routers.discovery.get_db_path", return_value=db_path),
             patch(
                 "api.routers.discovery.discover_advanced_local_and_save",
-                return_value=[discovered]
-            )
+                return_value=[discovered],
+            ),
         ):
             with TestClient(app) as client:
-                response = client.post(
-                    "/discovery/local/advanced",
-                    json={}
-                )
+                response = client.post("/discovery/local/advanced", json={})
 
                 assert response.status_code == 200
                 assert response.json() == [discovered]
@@ -365,37 +245,24 @@ def vendor15():
             "ip": "192.168.1.10",
             "rtt": 12.5,
             "hostname": "desktop.local",
-            "vendor": None
+            "vendor": None,
         }
 
         with (
-            patch(
-                "api.app.get_db_path",
-                return_value=db_path
-            ),
-            patch(
-                "api.routers.discovery.get_db_path",
-                return_value=db_path
-            ),
+            patch("api.app.get_db_path", return_value=db_path),
+            patch("api.routers.discovery.get_db_path", return_value=db_path),
             patch(
                 "api.routers.discovery.discover_local_and_save",
-                return_value=[discovered]
-            )
+                return_value=[discovered],
+            ),
         ):
             with TestClient(app) as client:
-                response = client.post(
-                    "/discovery/local",
-                    json={}
-                )
+                response = client.post("/discovery/local", json={})
 
                 assert response.status_code == 200
 
                 assert response.json() == [
-                    {
-                        "ip": "192.168.1.10",
-                        "rtt": 12.5,
-                        "hostname": "desktop.local"
-                    }
+                    {"ip": "192.168.1.10", "rtt": 12.5, "hostname": "desktop.local"}
                 ]
 
 
@@ -418,13 +285,14 @@ TESTS = [
     (vendor12, "Standard Response Field Filtering"),
     (vendor13, "Advanced Discovery HTTP Contract"),
     (vendor14, "Nullable Vendor HTTP Response"),
-    (vendor15, "Standard Discovery HTTP Contract")
+    (vendor15, "Standard Discovery HTTP Contract"),
 ]
 
 
 # ============================================================
 # TEST RUNNER
 # ============================================================
+
 
 def main():
     print("\n" + "=" * 70)
@@ -438,16 +306,10 @@ def main():
             test()
             passed += 1
 
-            print(
-                f"Test VENDOR-{index:02d} "
-                f"{name} - PASSED"
-            )
+            print(f"Test VENDOR-{index:02d} {name} - PASSED")
 
         except Exception as error:
-            print(
-                f"Test VENDOR-{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test VENDOR-{index:02d} {name} - FAILED: {error!r}")
 
             raise
 

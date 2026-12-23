@@ -2,11 +2,9 @@ from pydantic import ValidationError
 
 from api.app import app
 from api.schemas.alerts import AcknowledgeAlertResponse
-from api.schemas.scheduler import RemoveMonitoringJobResponse
 from api.schemas.health import HealthResponse
-
+from api.schemas.scheduler import RemoveMonitoringJobResponse
 from tests.test_notifications import expect_exception
-
 
 CASES = [
     (
@@ -14,23 +12,11 @@ CASES = [
         {
             "status": "acknowledged",
             "alert_id": 1,
-            "acknowledged_at": "2026-01-01T10:00:00.000Z"
-        }
+            "acknowledged_at": "2026-01-01T10:00:00.000Z",
+        },
     ),
-    (
-        RemoveMonitoringJobResponse,
-        {
-            "status": "removed",
-            "ip_address": "192.168.1.10"
-        }
-    ),
-    (
-        HealthResponse,
-        {
-            "status": "ok",
-            "service": "NetWatch"
-        }
-    )
+    (RemoveMonitoringJobResponse, {"status": "removed", "ip_address": "192.168.1.10"}),
+    (HealthResponse, {"status": "ok", "service": "NetWatch"}),
 ]
 
 
@@ -43,9 +29,7 @@ def aq02():
     for model, expected in CASES:
         invalid = {**expected, "status": "invalid"}
 
-        expect_exception(
-            ValidationError, model, **invalid
-        )
+        expect_exception(ValidationError, model, **invalid)
 
 
 def aq03():
@@ -54,9 +38,7 @@ def aq03():
             invalid = expected.copy()
             del invalid[field]
 
-            expect_exception(
-                ValidationError, model, **invalid
-            )
+            expect_exception(ValidationError, model, **invalid)
 
 
 def aq04():
@@ -64,51 +46,28 @@ def aq04():
         for field in expected:
             invalid = {**expected, field: None}
 
-            expect_exception(
-                ValidationError, model, **invalid
-            )
+            expect_exception(ValidationError, model, **invalid)
 
 
 def aq05():
-    expect_exception(
-        ValidationError,
-        HealthResponse,
-        status="ok",
-        service="Unknown"
-    )
+    expect_exception(ValidationError, HealthResponse, status="ok", service="Unknown")
 
 
 def aq06():
     schema = app.openapi()
 
     endpoints = [
-        (
-            "/alerts/{alert_id}/acknowledge",
-            "post",
-            "AcknowledgeAlertResponse"
-        ),
-        (
-            "/scheduler/jobs/{ip_address}",
-            "delete",
-            "RemoveMonitoringJobResponse"
-        ),
-        (
-            "/health",
-            "get",
-            "HealthResponse"
-        )
+        ("/alerts/{alert_id}/acknowledge", "post", "AcknowledgeAlertResponse"),
+        ("/scheduler/jobs/{ip_address}", "delete", "RemoveMonitoringJobResponse"),
+        ("/health", "get", "HealthResponse"),
     ]
 
     for path, method, model in endpoints:
-        response = (
-            schema["paths"][path][method]
-            ["responses"]["200"]["content"]
-            ["application/json"]["schema"]
-        )
+        response = schema["paths"][path][method]["responses"]["200"]["content"][
+            "application/json"
+        ]["schema"]
 
-        assert response["$ref"] == (
-            f"#/components/schemas/{model}"
-        )
+        assert response["$ref"] == (f"#/components/schemas/{model}")
 
 
 TESTS = [
@@ -117,7 +76,7 @@ TESTS = [
     ("Required Fields", aq03),
     ("Null Value Rejection", aq04),
     ("Invalid Health Service", aq05),
-    ("OpenAPI Response Models", aq06)
+    ("OpenAPI Response Models", aq06),
 ]
 
 

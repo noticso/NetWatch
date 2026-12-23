@@ -1,32 +1,28 @@
+from contextlib import contextmanager
+from math import isclose
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from contextlib import contextmanager
 from unittest.mock import patch
-from math import isclose
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from netwatch.database import (
-    initialize_database,
-    get_connection,
-    upsert_host,
-    save_icmp_statistics,
-    get_latest_icmp_summary
-)
-
-from api.schemas.history import LatestICMPSummaryResponse
 from api.routers.history import router
-
+from api.schemas.history import LatestICMPSummaryResponse
+from netwatch.database import (
+    get_connection,
+    get_latest_icmp_summary,
+    initialize_database,
+    save_icmp_statistics,
+    upsert_host,
+)
 
 # ============================================================
 # CONSTANTS
 # ============================================================
 
-SCHEMA = str(
-    Path(__file__).resolve().parent.parent / "data" / "schema.sql"
-)
+SCHEMA = str(Path(__file__).resolve().parent.parent / "data" / "schema.sql")
 
 IP_1 = "192.168.1.10"
 IP_2 = "192.168.1.20"
@@ -42,6 +38,7 @@ ENDPOINT = "/history/icmp/latest"
 # ============================================================
 # HELPERS
 # ============================================================
+
 
 @contextmanager
 def temporary_database():
@@ -63,21 +60,13 @@ def http_client(db_path):
     app = FastAPI()
     app.include_router(router)
 
-    with patch(
-        "api.dependencies.get_db_path",
-        return_value=db_path
-    ):
+    with patch("api.dependencies.get_db_path", return_value=db_path):
         with TestClient(app) as client:
             yield client
 
 
 def insert_measurement(
-    connection,
-    host_id,
-    timestamp=T1,
-    sent=4,
-    received=4,
-    rtt_avg=15.0
+    connection, host_id, timestamp=T1, sent=4, received=4, rtt_avg=15.0
 ):
     if received == 0:
         statistics = {
@@ -85,7 +74,7 @@ def insert_measurement(
             "packets_received": received,
             "rtt_min": None,
             "rtt_max": None,
-            "rtt_avg": None
+            "rtt_avg": None,
         }
     else:
         statistics = {
@@ -93,15 +82,10 @@ def insert_measurement(
             "packets_received": received,
             "rtt_min": rtt_avg - 5.0,
             "rtt_max": rtt_avg + 5.0,
-            "rtt_avg": rtt_avg
+            "rtt_avg": rtt_avg,
         }
 
-    return save_icmp_statistics(
-        connection,
-        host_id,
-        timestamp,
-        statistics
-    )
+    return save_icmp_statistics(connection, host_id, timestamp, statistics)
 
 
 def expected_summary(
@@ -111,7 +95,7 @@ def expected_summary(
     rtt_min=None,
     rtt_max=None,
     rtt_avg=None,
-    packet_loss=None
+    packet_loss=None,
 ):
     return {
         "host_id": host_id,
@@ -120,7 +104,7 @@ def expected_summary(
         "rtt_min": rtt_min,
         "rtt_max": rtt_max,
         "rtt_avg": rtt_avg,
-        "packet_loss": packet_loss
+        "packet_loss": packet_loss,
     }
 
 
@@ -130,6 +114,7 @@ def expected_summary(
 
 # ICMP-S01 — Empty Database
 
+
 def summary01():
     with temporary_database() as (_, connection):
         assert get_latest_icmp_summary(connection) == []
@@ -137,18 +122,18 @@ def summary01():
 
 # ICMP-S02 — Unmonitored Host
 
+
 def summary02():
     with temporary_database() as (_, connection):
         host_id = upsert_host(connection, IP_1)
 
         result = get_latest_icmp_summary(connection)
 
-        assert result == [
-            expected_summary(host_id, IP_1)
-        ]
+        assert result == [expected_summary(host_id, IP_1)]
 
 
 # ICMP-S03 — Single Measurement
+
 
 def summary03():
     with temporary_database() as (_, connection):
@@ -158,36 +143,21 @@ def summary03():
 
         result = get_latest_icmp_summary(connection)
 
-        assert result == [
-            expected_summary(
-                host_id,
-                IP_1,
-                T1,
-                10.0,
-                20.0,
-                15.0,
-                0.0
-            )
-        ]
+        assert result == [expected_summary(host_id, IP_1, T1, 10.0, 20.0, 15.0, 0.0)]
 
 
 # ICMP-S04 — Multiple Measurements
+
 
 def summary04():
     with temporary_database() as (_, connection):
         host_id = upsert_host(connection, IP_1)
 
-        insert_measurement(
-            connection, host_id, T1, rtt_avg=10.0
-        )
+        insert_measurement(connection, host_id, T1, rtt_avg=10.0)
 
-        insert_measurement(
-            connection, host_id, T3, rtt_avg=30.0
-        )
+        insert_measurement(connection, host_id, T3, rtt_avg=30.0)
 
-        insert_measurement(
-            connection, host_id, T2, rtt_avg=20.0
-        )
+        insert_measurement(connection, host_id, T2, rtt_avg=20.0)
 
         result = get_latest_icmp_summary(connection)
 
@@ -198,17 +168,14 @@ def summary04():
 
 # ICMP-S05 — Timestamp Tie
 
+
 def summary05():
     with temporary_database() as (_, connection):
         host_id = upsert_host(connection, IP_1)
 
-        first_id = insert_measurement(
-            connection, host_id, T1, rtt_avg=10.0
-        )
+        first_id = insert_measurement(connection, host_id, T1, rtt_avg=10.0)
 
-        second_id = insert_measurement(
-            connection, host_id, T1, rtt_avg=25.0
-        )
+        second_id = insert_measurement(connection, host_id, T1, rtt_avg=25.0)
 
         assert second_id > first_id
 
@@ -221,6 +188,7 @@ def summary05():
 
 # ICMP-S06 — Multiple Hosts
 
+
 def summary06():
     with temporary_database() as (_, connection):
         first = upsert_host(connection, IP_1)
@@ -228,40 +196,27 @@ def summary06():
         third = upsert_host(connection, IP_3)
 
         for host_id in (first, second, third):
-            insert_measurement(
-                connection, host_id, T1
-            )
+            insert_measurement(connection, host_id, T1)
 
-            insert_measurement(
-                connection, host_id, T2
-            )
+            insert_measurement(connection, host_id, T2)
 
         result = get_latest_icmp_summary(connection)
 
         assert len(result) == 3
 
-        assert {
-            row["host_id"] for row in result
-        } == {first, second, third}
+        assert {row["host_id"] for row in result} == {first, second, third}
 
-        assert all(
-            row["timestamp"] == T2
-            for row in result
-        )
+        assert all(row["timestamp"] == T2 for row in result)
 
 
 # ICMP-S07 — Zero Packet Loss
+
 
 def summary07():
     with temporary_database() as (_, connection):
         host_id = upsert_host(connection, IP_1)
 
-        insert_measurement(
-            connection,
-            host_id,
-            sent=4,
-            received=4
-        )
+        insert_measurement(connection, host_id, sent=4, received=4)
 
         result = get_latest_icmp_summary(connection)
 
@@ -270,16 +225,12 @@ def summary07():
 
 # ICMP-S08 — Partial Packet Loss
 
+
 def summary08():
     with temporary_database() as (_, connection):
         host_id = upsert_host(connection, IP_1)
 
-        insert_measurement(
-            connection,
-            host_id,
-            sent=4,
-            received=3
-        )
+        insert_measurement(connection, host_id, sent=4, received=3)
 
         result = get_latest_icmp_summary(connection)
 
@@ -288,51 +239,36 @@ def summary08():
 
 # ICMP-S09 — Total Packet Loss
 
+
 def summary09():
     with temporary_database() as (_, connection):
         host_id = upsert_host(connection, IP_1)
 
-        insert_measurement(
-            connection,
-            host_id,
-            sent=4,
-            received=0
-        )
+        insert_measurement(connection, host_id, sent=4, received=0)
 
         result = get_latest_icmp_summary(connection)
 
         assert result == [
-            expected_summary(
-                host_id,
-                IP_1,
-                timestamp=T1,
-                packet_loss=100.0
-            )
+            expected_summary(host_id, IP_1, timestamp=T1, packet_loss=100.0)
         ]
 
 
 # ICMP-S10 — Fractional Packet Loss
 
+
 def summary10():
     with temporary_database() as (_, connection):
         host_id = upsert_host(connection, IP_1)
 
-        insert_measurement(
-            connection,
-            host_id,
-            sent=3,
-            received=2
-        )
+        insert_measurement(connection, host_id, sent=3, received=2)
 
         result = get_latest_icmp_summary(connection)
 
-        assert isclose(
-            result[0]["packet_loss"],
-            100.0 / 3.0
-        )
+        assert isclose(result[0]["packet_loss"], 100.0 / 3.0)
 
 
 # ICMP-S11 — Mixed Host States
+
 
 def summary11():
     with temporary_database() as (_, connection):
@@ -342,38 +278,19 @@ def summary11():
 
         insert_measurement(connection, online)
 
-        insert_measurement(
-            connection,
-            offline,
-            received=0
-        )
+        insert_measurement(connection, offline, received=0)
 
         result = get_latest_icmp_summary(connection)
 
         assert result == [
-            expected_summary(
-                online,
-                IP_1,
-                T1,
-                10.0,
-                20.0,
-                15.0,
-                0.0
-            ),
-            expected_summary(
-                offline,
-                IP_2,
-                timestamp=T1,
-                packet_loss=100.0
-            ),
-            expected_summary(
-                unknown,
-                IP_3
-            )
+            expected_summary(online, IP_1, T1, 10.0, 20.0, 15.0, 0.0),
+            expected_summary(offline, IP_2, timestamp=T1, packet_loss=100.0),
+            expected_summary(unknown, IP_3),
         ]
 
 
 # ICMP-S12 — Host Ordering
+
 
 def summary12():
     with temporary_database() as (_, connection):
@@ -387,13 +304,9 @@ def summary12():
 
         result = get_latest_icmp_summary(connection)
 
-        assert [
-            row["host_id"] for row in result
-        ] == [first, second, third]
+        assert [row["host_id"] for row in result] == [first, second, third]
 
-        assert [
-            row["ip_address"] for row in result
-        ] == [IP_3, IP_1, IP_2]
+        assert [row["ip_address"] for row in result] == [IP_3, IP_1, IP_2]
 
 
 # ============================================================
@@ -402,16 +315,9 @@ def summary12():
 
 # ICMP-S13 — Response Schema
 
+
 def summary13():
-    expected = expected_summary(
-        1,
-        IP_1,
-        T1,
-        10.0,
-        20.0,
-        15.0,
-        25.0
-    )
+    expected = expected_summary(1, IP_1, T1, 10.0, 20.0, 15.0, 25.0)
 
     response = LatestICMPSummaryResponse(**expected)
 
@@ -419,6 +325,7 @@ def summary13():
 
 
 # ICMP-S14 — Nullable Response
+
 
 def summary14():
     expected = expected_summary(1, IP_1)
@@ -429,6 +336,7 @@ def summary14():
 
 
 # ICMP-S15 — Required Fields
+
 
 def summary15():
     expected = expected_summary(1, IP_1)
@@ -442,15 +350,12 @@ def summary15():
 
         except ValidationError as error:
             assert any(
-                item["loc"] == (field,)
-                and item["type"] == "missing"
+                item["loc"] == (field,) and item["type"] == "missing"
                 for item in error.errors()
             )
 
         else:
-            raise AssertionError(
-                f"Missing required field accepted: {field}"
-            )
+            raise AssertionError(f"Missing required field accepted: {field}")
 
 
 # ============================================================
@@ -458,6 +363,7 @@ def summary15():
 # ============================================================
 
 # ICMP-S16 — Empty HTTP Response
+
 
 def summary16():
     with temporary_database() as (db_path, connection):
@@ -472,46 +378,23 @@ def summary16():
 
 # ICMP-S17 — HTTP Response Contract
 
+
 def summary17():
     with temporary_database() as (db_path, connection):
         online = upsert_host(connection, IP_1)
         offline = upsert_host(connection, IP_2)
         unknown = upsert_host(connection, IP_3)
 
-        insert_measurement(
-            connection,
-            online,
-            received=3
-        )
+        insert_measurement(connection, online, received=3)
 
-        insert_measurement(
-            connection,
-            offline,
-            received=0
-        )
+        insert_measurement(connection, offline, received=0)
 
         connection.commit()
 
         expected = [
-            expected_summary(
-                online,
-                IP_1,
-                T1,
-                10.0,
-                20.0,
-                15.0,
-                25.0
-            ),
-            expected_summary(
-                offline,
-                IP_2,
-                timestamp=T1,
-                packet_loss=100.0
-            ),
-            expected_summary(
-                unknown,
-                IP_3
-            )
+            expected_summary(online, IP_1, T1, 10.0, 20.0, 15.0, 25.0),
+            expected_summary(offline, IP_2, timestamp=T1, packet_loss=100.0),
+            expected_summary(unknown, IP_3),
         ]
 
         with http_client(db_path) as client:
@@ -523,33 +406,22 @@ def summary17():
 
 # ICMP-S18 — Existing Endpoint Compatibility
 
+
 def summary18():
     with temporary_database() as (db_path, connection):
         host_id = upsert_host(connection, IP_1)
 
-        insert_measurement(
-            connection,
-            host_id,
-            T1
-        )
+        insert_measurement(connection, host_id, T1)
 
         latest_id = insert_measurement(
-            connection,
-            host_id,
-            T2,
-            received=3,
-            rtt_avg=25.0
+            connection, host_id, T2, received=3, rtt_avg=25.0
         )
 
         connection.commit()
 
         with http_client(db_path) as client:
             history = client.get(
-                "/history/icmp",
-                params={
-                    "host_id": host_id,
-                    "limit": 1
-                }
+                "/history/icmp", params={"host_id": host_id, "limit": 1}
             )
 
             summary = client.get(ENDPOINT)
@@ -568,20 +440,12 @@ def summary18():
                 "packet_loss": 25.0,
                 "rtt_min": 20.0,
                 "rtt_max": 30.0,
-                "rtt_avg": 25.0
+                "rtt_avg": 25.0,
             }
         ]
 
         assert summary.json() == [
-            expected_summary(
-                host_id,
-                IP_1,
-                T2,
-                20.0,
-                30.0,
-                25.0,
-                25.0
-            )
+            expected_summary(host_id, IP_1, T2, 20.0, 30.0, 25.0, 25.0)
         ]
 
 
@@ -607,13 +471,14 @@ TESTS = [
     (summary15, "Required Fields"),
     (summary16, "Empty HTTP Response"),
     (summary17, "HTTP Response Contract"),
-    (summary18, "Existing Endpoint Compatibility")
+    (summary18, "Existing Endpoint Compatibility"),
 ]
 
 
 # ============================================================
 # TEST RUNNER
 # ============================================================
+
 
 def main():
     print("\n" + "=" * 70)
@@ -627,16 +492,10 @@ def main():
             test()
             passed += 1
 
-            print(
-                f"Test ICMP-S{index:02d} "
-                f"{name} - PASSED"
-            )
+            print(f"Test ICMP-S{index:02d} {name} - PASSED")
 
         except Exception as error:
-            print(
-                f"Test ICMP-S{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test ICMP-S{index:02d} {name} - FAILED: {error!r}")
 
             raise
 

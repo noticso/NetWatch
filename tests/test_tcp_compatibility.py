@@ -1,12 +1,7 @@
 import errno
-
 from unittest.mock import patch
 
-from netwatch.tcp import (
-    check_tcp_port,
-    discover_tcp_host
-)
-
+from netwatch.tcp import check_tcp_port, discover_tcp_host
 
 HOST = "192.168.1.10"
 PORT = 80
@@ -17,6 +12,7 @@ TIMEOUT = 2.0
 # HELPERS
 # ============================================================
 
+
 def check_connection_code(code, expected):
     with patch("netwatch.tcp.socket.socket") as socket_mock:
         sock = socket_mock.return_value.__enter__.return_value
@@ -24,9 +20,7 @@ def check_connection_code(code, expected):
 
         result = check_tcp_port(HOST, PORT, TIMEOUT)
 
-        assert result == expected, (
-            f"Code {code}: expected {expected}, got {result}"
-        )
+        assert result == expected, f"Code {code}: expected {expected}, got {result}"
 
 
 def check_connection_exception(exception, expected):
@@ -40,6 +34,7 @@ def check_connection_exception(exception, expected):
 # ============================================================
 # ERROR CODE NORMALIZATION
 # ============================================================
+
 
 def compatibility01():
     check_connection_code(0, "open")
@@ -79,51 +74,35 @@ def compatibility08():
 # EXCEPTION HANDLING
 # ============================================================
 
+
 def compatibility09():
-    check_connection_exception(
-        TimeoutError(),
-        "timeout"
-    )
+    check_connection_exception(TimeoutError(), "timeout")
 
 
 def compatibility10():
-    check_connection_exception(
-        OSError(),
-        "unknown"
-    )
+    check_connection_exception(OSError(), "unknown")
 
 
 def compatibility11():
-    check_connection_exception(
-        ValueError(),
-        "unknown"
-    )
+    check_connection_exception(ValueError(), "unknown")
 
 
 def compatibility12():
-    check_connection_exception(
-        OverflowError(),
-        "unknown"
-    )
+    check_connection_exception(OverflowError(), "unknown")
 
 
 # ============================================================
 # TCP DISCOVERY INTEGRATION
 # ============================================================
 
+
 def compatibility13():
     with patch("netwatch.tcp.socket.socket") as socket_mock:
         sock = socket_mock.return_value.__enter__.return_value
 
-        sock.connect_ex.side_effect = [
-            10060,
-            10061
-        ]
+        sock.connect_ex.side_effect = [10060, 10061]
 
-        result = discover_tcp_host(
-            HOST,
-            [80, 443]
-        )
+        result = discover_tcp_host(HOST, [80, 443])
 
         assert result is True
         assert sock.connect_ex.call_count == 2
@@ -135,10 +114,7 @@ def compatibility14():
 
         sock.connect_ex.return_value = 10060
 
-        result = discover_tcp_host(
-            HOST,
-            [80, 443, 8080]
-        )
+        result = discover_tcp_host(HOST, [80, 443, 8080])
 
         assert result is False
         assert sock.connect_ex.call_count == 3
@@ -147,6 +123,7 @@ def compatibility14():
 # ============================================================
 # SOCKET CONFIGURATION
 # ============================================================
+
 
 def compatibility15():
     import socket
@@ -157,16 +134,11 @@ def compatibility15():
 
         assert check_tcp_port(HOST, PORT, TIMEOUT) == "open"
 
-        socket_mock.assert_called_once_with(
-            socket.AF_INET,
-            socket.SOCK_STREAM
-        )
+        socket_mock.assert_called_once_with(socket.AF_INET, socket.SOCK_STREAM)
 
         sock.settimeout.assert_called_once_with(TIMEOUT)
 
-        sock.connect_ex.assert_called_once_with(
-            (HOST, PORT)
-        )
+        sock.connect_ex.assert_called_once_with((HOST, PORT))
 
         socket_mock.return_value.__exit__.assert_called_once()
 
@@ -190,13 +162,14 @@ TESTS = [
     (compatibility12, "Overflow Error Exception"),
     (compatibility13, "Windows Host Discovery"),
     (compatibility14, "Windows Discovery Timeout"),
-    (compatibility15, "Socket Configuration")
+    (compatibility15, "Socket Configuration"),
 ]
 
 
 # ============================================================
 # TEST RUNNER
 # ============================================================
+
 
 def main():
     print("\n" + "=" * 70)
@@ -210,16 +183,10 @@ def main():
             test()
             passed += 1
 
-            print(
-                f"Test TCP-C{index:02d} "
-                f"{name} - PASSED"
-            )
+            print(f"Test TCP-C{index:02d} {name} - PASSED")
 
         except Exception as error:
-            print(
-                f"Test TCP-C{index:02d} "
-                f"{name} - FAILED: {error!r}"
-            )
+            print(f"Test TCP-C{index:02d} {name} - FAILED: {error!r}")
 
             raise
 

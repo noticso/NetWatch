@@ -69,7 +69,8 @@ def build_arp_scan_request(
     hosts = get_subnet_hosts(subnet)
 
     if target_hosts is not None:
-       hosts = [host for host in hosts if host in target_hosts]
+        target_set = set(target_hosts)
+        hosts = [host for host in hosts if host in target_set]
 
     if source_ip in hosts:
         hosts.remove(source_ip)

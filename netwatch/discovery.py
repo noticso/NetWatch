@@ -28,7 +28,8 @@ def discover_hosts(
     hosts = get_subnet_hosts(subnet)
     futures = {}
     if target_hosts is not None:
-        hosts = [host for host in hosts if host in target_hosts]
+        target_set = set(target_hosts)
+        hosts = [host for host in hosts if host in target_set]
     if not hosts:
         return []
     results = [None] * len(hosts)

@@ -19,6 +19,19 @@ from .database import database_transaction
 
 logger = logging.getLogger(__name__)
 
+
+def _dispatch_event(
+    event_callback: Callable[[dict], None] | None,
+    message: dict,
+    error_message: str
+) -> None:
+    if event_callback is None:
+        return
+    try:
+        event_callback(message)
+    except Exception:
+        logger.exception(error_message)
+
 def monitor_and_save(db_path: str, hostname:str, event_callback: Callable[[dict], None] | None = None) -> dict | None:
     ip_addresses = resolve_hostname(hostname)
     if not ip_addresses:
@@ -31,46 +44,35 @@ def monitor_and_save(db_path: str, hostname:str, event_callback: Callable[[dict]
         save_icmp_statistics(connection, host_id, timestamp, stats)
         config = get_alert_config(connection)
         alerts_events = process_alerts(connection, host_id, stats, timestamp, **config)
-    try:
-        if event_callback is not None:
-            event_callback({
-                "event": "ICMP_UPDATE",
-                "data": {
-                    "host_id": host_id,
-                    "hostname": hostname,
-                    "ip_address": ip_address,
-                    "timestamp": timestamp,
-                    "statistics" : stats
-                    }
-            })
-    except Exception:
-        logger.exception("Failed to dispatch ICMP update")
-    try:
-        if event_callback is not None and alerts_events:
-            event_callback({
-                "event": "ALERT_UPDATE",
-                "data": {
-                    "host_id": host_id,
-                    "hostname": hostname,
-                    "ip_address": ip_address,
-                    "timestamp": timestamp,
-                    "alerts" : alerts_events
-                    }
-            })
-    except Exception:
-        logger.exception("Failed to dispatch alert update")
-    try:
-        if event_callback is not None and alerts_events:
-            event_callback({
-                "event": "NOTIFICATION_UPDATE",
-                "data": {
-                    "host_id": host_id,
-                    "timestamp": timestamp,
-                    "new_notifications" : len(alerts_events)
-                    }
-            })
-    except Exception:
-        logger.exception("Failed to dispatch notification update")
+    _dispatch_event(event_callback, {
+        "event": "ICMP_UPDATE",
+        "data": {
+            "host_id": host_id,
+            "hostname": hostname,
+            "ip_address": ip_address,
+            "timestamp": timestamp,
+            "statistics" : stats
+            }
+        }, "Failed to dispatch ICMP update")
+    if alerts_events:
+        _dispatch_event(event_callback, {
+            "event": "ALERT_UPDATE",
+            "data": {
+                "host_id": host_id,
+                "hostname": hostname,
+                "ip_address": ip_address,
+                "timestamp": timestamp,
+                "alerts" : alerts_events
+                }
+            }, "Failed to dispatch alert update")
+        _dispatch_event(event_callback, {
+            "event": "NOTIFICATION_UPDATE",
+            "data": {
+                "host_id": host_id,
+                "timestamp": timestamp,
+                "new_notifications" : len(alerts_events)
+                }
+            }, "Failed to dispatch notification update")    
     return stats
 
 def discover_and_save(db_path: str, subnet: str, timeout: float = 1.0, max_workers: int = 20) -> list[dict]:
